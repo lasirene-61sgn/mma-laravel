@@ -460,7 +460,7 @@ class CustomerController extends Controller
                 $item['anniversary_date'] = \Carbon\Carbon::parse($item['anniversary_date'])->toIso8601String();
             }
 
-            // GUARANTEE FULL IMAGE URLS
+            // GUARANTEE FULL IMAGE URLS FOR CUSTOMER
             if (!empty($item['image'])) {
                 $item['image'] = (strpos($item['image'], 'http') === 0) ? $item['image'] : (
                     (strpos($item['image'], 'uploads/') === 0) ? url($item['image']) : url('storage/' . $item['image'])
@@ -475,6 +475,19 @@ class CustomerController extends Controller
                 );
             } else {
                 $item['background_image'] = null;
+            }
+
+            // GUARANTEE FULL IMAGE URLS FOR FAMILY MEMBERS
+            if (!empty($item['family_members']) && is_array($item['family_members'])) {
+                foreach ($item['family_members'] as &$member) {
+                    if (!empty($member['image'])) {
+                        $member['image'] = (strpos($member['image'], 'http') === 0) ? $member['image'] : (
+                            (strpos($member['image'], 'uploads/') === 0) ? url($member['image']) : url('storage/' . $member['image'])
+                        );
+                    } else {
+                        $member['image'] = null;
+                    }
+                }
             }
         }
 
@@ -499,8 +512,8 @@ class CustomerController extends Controller
             ], 400);
         }
 
-        // Get the specific customer from the same admin
-        $targetCustomer = Customer::with('village')
+        // Get the specific customer from the same admin (with village and family members)
+        $targetCustomer = Customer::with(['village', 'familyMembers'])
             ->where('id', $id)
             ->where('admin_id', $customer->admin_id)
             ->first();
@@ -531,6 +544,19 @@ class CustomerController extends Controller
             );
         } else {
             $targetArray['background_image'] = null;
+        }
+
+        // GUARANTEE FULL IMAGE URLS FOR FAMILY MEMBERS
+        if (!empty($targetArray['family_members']) && is_array($targetArray['family_members'])) {
+            foreach ($targetArray['family_members'] as &$member) {
+                if (!empty($member['image'])) {
+                    $member['image'] = (strpos($member['image'], 'http') === 0) ? $member['image'] : (
+                        (strpos($member['image'], 'uploads/') === 0) ? url($member['image']) : url('storage/' . $member['image'])
+                    );
+                } else {
+                    $member['image'] = null;
+                }
+            }
         }
 
         return response()->json([
@@ -1214,17 +1240,22 @@ class CustomerController extends Controller
         // Get all family members for the customer
         $familyMembers = $customer->familyMembers()->get();
 
-        // Add full image URL to each member
-        $familyMembers->transform(function ($member) {
-            if ($member->image) {
-                $member->image = url($member->image);
+        // Convert to array to safely manipulate the image URLs uniformally
+        $formattedMembers = $familyMembers->toArray();
+
+        foreach ($formattedMembers as &$member) {
+            if (!empty($member['image'])) {
+                $member['image'] = (strpos($member['image'], 'http') === 0) ? $member['image'] : (
+                    (strpos($member['image'], 'uploads/') === 0) ? url($member['image']) : url('storage/' . $member['image'])
+                );
+            } else {
+                $member['image'] = null;
             }
-            return $member;
-        });
+        }
 
         return response()->json([
             'status' => 'success',
-            'data' => $familyMembers
+            'data' => $formattedMembers
         ]);
     }
 
@@ -1246,14 +1277,19 @@ class CustomerController extends Controller
             ], 404);
         }
 
-        // Add full image URL
-        if ($familyMember->image) {
-            $familyMember->image = url($familyMember->image);
+        $responseData = $familyMember->toArray();
+
+        if (!empty($responseData['image'])) {
+            $responseData['image'] = (strpos($responseData['image'], 'http') === 0) ? $responseData['image'] : (
+                (strpos($responseData['image'], 'uploads/') === 0) ? url($responseData['image']) : url('storage/' . $responseData['image'])
+            );
+        } else {
+            $responseData['image'] = null;
         }
 
         return response()->json([
             'status' => 'success',
-            'data' => $familyMember
+            'data' => $responseData
         ]);
     }
 
@@ -1284,7 +1320,7 @@ class CustomerController extends Controller
 
         if ($request->hasFile('image')) {
             $image = $request->file('image');
-            $imageName = time() . '.' . $image->extension();
+            $imageName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
             $image->move(public_path('uploads/family_members'), $imageName);
             $validatedData['image'] = 'uploads/family_members/' . $imageName;
         }
@@ -1293,10 +1329,9 @@ class CustomerController extends Controller
         $familyMember->customer_id = $customer->id;
         $familyMember->save();
 
-        // Convert to array and add full image URL
         $responseData = $familyMember->toArray();
-        if (!empty($familyMember->image)) {
-            $responseData['image'] = url($familyMember->image);
+        if (!empty($responseData['image'])) {
+            $responseData['image'] = url($responseData['image']);
         }
 
         return response()->json([
@@ -1316,7 +1351,6 @@ class CustomerController extends Controller
         // Get the specific family member for the customer
         $familyMember = $customer->familyMembers()->where('id', $id)->first();
 
-        // Check if family member exists and belongs to the customer
         if (!$familyMember) {
             return response()->json([
                 'status' => 'error',
@@ -1343,18 +1377,22 @@ class CustomerController extends Controller
         ]);
 
         if ($request->hasFile('image')) {
+            // Delete the old file if it exists to clean public directory
+            if ($familyMember->image && file_exists(public_path($familyMember->image))) {
+                @unlink(public_path($familyMember->image));
+            }
+
             $image = $request->file('image');
-            $imageName = time() . '.' . $image->extension();
+            $imageName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
             $image->move(public_path('uploads/family_members'), $imageName);
             $validatedData['image'] = 'uploads/family_members/' . $imageName;
         }
 
         $familyMember->update($validatedData);
 
-        // Convert to array and add full image URL
         $responseData = $familyMember->toArray();
-        if (!empty($familyMember->image)) {
-            $responseData['image'] = url($familyMember->image);
+        if (!empty($responseData['image'])) {
+            $responseData['image'] = (strpos($responseData['image'], 'http') === 0) ? $responseData['image'] : url($responseData['image']);
         }
 
         return response()->json([
@@ -1731,7 +1769,7 @@ class CustomerController extends Controller
             ]
         ]);
     }
-    
+
 
     /**
      * Get all unique business names from customers
