@@ -398,14 +398,53 @@ class CustomerController extends Controller
             ], 400);
         }
 
-        // 2. Get search parameter
         $search = $request->query('search');
 
-        // 3. Base Query to Eager Load relations
-        $query = Customer::with(['village', 'familyMembers'])
-            ->where('admin_id', $customer->admin_id);
+        // ==========================================
+        // STEP A: FETCH AND FORMAT COMMITTEE MEMBERS
+        // ==========================================
+        $committeeQuery = CommitteePerson::where('admin_id', $customer->admin_id)
+            ->where('status', 'active')
+            ->orderBy('sort_order', 'asc');
 
-        // 4. Apply search filter
+        // Apply search filter to committee members if a search term exists
+        if ($search) {
+            $committeeQuery->where(function ($q) use ($search) {
+                $q->where('name', 'LIKE', '%' . $search . '%')
+                    ->orWhere('designation', 'LIKE', '%' . $search . '%'); // Adjust fields as per your CommitteePerson table
+            });
+        }
+
+        $committeeMembers = $committeeQuery->get();
+
+        $formattedCommittee = $committeeMembers->map(function ($member) {
+            $memberArray = $member->toArray();
+
+            // Flag them clearly so the frontend knows they are committee members
+            $memberArray['is_committee'] = true;
+
+            // Guarantee Full Image URLs for Committee Member
+            if (!empty($member->image_path)) {
+                $memberArray['image'] = (strpos($member->image_path, 'uploads/') === 0)
+                    ? url($member->image_path)
+                    : url('storage/' . $member->image_path);
+            } else {
+                $memberArray['image'] = null;
+            }
+            $memberArray['image_path'] = $memberArray['image']; // Maintain both keys for compatibility
+
+            return $memberArray;
+        })->toArray();
+
+
+        // ==========================================
+        // STEP B: FETCH AND FORMAT REGULAR CUSTOMERS
+        // ==========================================
+        $query = Customer::with(['village', 'familyMembers'])
+            ->where('admin_id', $customer->admin_id)
+            ->orderBy('name', 'asc');
+
+        // Apply search filter to customers
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'LIKE', '%' . $search . '%')
@@ -421,7 +460,7 @@ class CustomerController extends Controller
 
         $customers = $query->get();
 
-        // 5. Get IDs of all customers under this admin that this user HAS NOT seen yet
+        // Track unseen customers logic (Unchanged)
         $unseenCustomerIds = Customer::where('admin_id', $customer->admin_id)
             ->whereDoesntHave('viewers', function ($q) use ($customer) {
                 $q->where('user_id', $customer->id);
@@ -429,10 +468,8 @@ class CustomerController extends Controller
             ->pluck('id')
             ->toArray();
 
-        // The count of new items before we clear them
         $newCustomersCount = count($unseenCustomerIds);
 
-        // 6. FORCE INSERT INTO PIVOT TABLE DIRECTLY
         if ($newCustomersCount > 0) {
             $insertData = [];
             foreach ($unseenCustomerIds as $id) {
@@ -443,15 +480,14 @@ class CustomerController extends Controller
                     'updated_at' => \Carbon\Carbon::now(),
                 ];
             }
-
-            // insertOrIgnore prevents errors if a duplicate entry tries to insert
-            DB::table('customer_views')->insertOrIgnore($insertData);
+            \DB::table('customer_views')->insertOrIgnore($insertData);
         }
 
-        // Convert to array to transform fields safely
         $formattedCustomers = $customers->toArray();
 
         foreach ($formattedCustomers as &$item) {
+            $item['is_committee'] = false; // Flag regular customers
+
             // Format Dates
             if (!empty($item['date_of_birth'])) {
                 $item['date_of_birth'] = \Carbon\Carbon::parse($item['date_of_birth'])->toIso8601String();
@@ -460,7 +496,7 @@ class CustomerController extends Controller
                 $item['anniversary_date'] = \Carbon\Carbon::parse($item['anniversary_date'])->toIso8601String();
             }
 
-            // GUARANTEE FULL IMAGE URLS FOR CUSTOMER
+            // Guarantee Full Image URLs for Customer
             if (!empty($item['image'])) {
                 $item['image'] = (strpos($item['image'], 'http') === 0) ? $item['image'] : (
                     (strpos($item['image'], 'uploads/') === 0) ? url($item['image']) : url('storage/' . $item['image'])
@@ -477,7 +513,7 @@ class CustomerController extends Controller
                 $item['background_image'] = null;
             }
 
-            // GUARANTEE FULL IMAGE URLS FOR FAMILY MEMBERS
+            // Guarantee Full Image URLs for Family Members
             if (!empty($item['family_members']) && is_array($item['family_members'])) {
                 foreach ($item['family_members'] as &$member) {
                     if (!empty($member['image'])) {
@@ -491,12 +527,19 @@ class CustomerController extends Controller
             }
         }
 
-        // 7. Return response
+        // ==========================================
+        // STEP C: COMBINE BOTH LISTS
+        // ==========================================
+        $combinedData = array_merge($formattedCommittee, $formattedCustomers);
+
+        // Return combined response
         return response()->json([
             'status' => 'success',
-            'total_count' => count($formattedCustomers),
+            'total_count' => count($combinedData),
+            'committee_count' => count($formattedCommittee),
+            'customer_count' => count($formattedCustomers),
             'new_items_count' => $newCustomersCount,
-            'data' => $formattedCustomers
+            'data' => $combinedData
         ]);
     }
 
@@ -1022,36 +1065,64 @@ class CustomerController extends Controller
     }
 
     public function committee(Request $request)
+
     {
+
         $customer = Auth::guard('sanctum')->user();
 
+
+
         // Get committee items from the same admin ordered by sort_order
+
         $committeeMembers = CommitteePerson::where('admin_id', $customer->admin_id)
+
             ->where('status', 'active')
+
             ->orderBy('sort_order', 'asc')
+
             ->get();
 
+
+
         // Convert to array and add full image URL
+
         $data = $committeeMembers->map(function ($member) {
+
             $memberArray = $member->toArray();
 
+
+
             if ($member->image_path) {
+
                 $memberArray['image_path'] = (strpos($member->image_path, 'uploads/') === 0)
+
                     ? url($member->image_path)
+
                     : url('storage/' . $member->image_path);
             } else {
+
                 $memberArray['image_path'] = null;
             }
 
+
+
             // Add 'image' alias for consistency with other APIs
+
             $memberArray['image'] = $memberArray['image_path'];
+
+
 
             return $memberArray;
         });
 
+
+
         return response()->json([
+
             'status' => 'success',
+
             'data' => $data
+
         ]);
     }
 
@@ -1344,11 +1415,14 @@ class CustomerController extends Controller
     /**
      * Update a specific family member for the customer
      */
+    /**
+     * Update a specific family member for the customer
+     */
     public function updateFamilyMember(Request $request, $id)
     {
         $customer = Auth::guard('sanctum')->user();
 
-        // Get the specific family member for the customer
+        // 1. Get the specific family member belonging to this authenticated customer
         $familyMember = $customer->familyMembers()->where('id', $id)->first();
 
         if (!$familyMember) {
@@ -1358,8 +1432,9 @@ class CustomerController extends Controller
             ], 404);
         }
 
+        // 2. Validate input parameters
         $validatedData = $request->validate([
-            'name' => 'required|string|max:100',
+            'name' => 'nullable|string|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'relationship' => 'nullable|string|max:100',
             'mobile' => 'nullable|string|max:20',
@@ -1376,8 +1451,25 @@ class CustomerController extends Controller
             'gender' => 'nullable|string|in:male,female,other',
         ]);
 
+        // 3. Force-assign text values manually to bypass any $fillable array issues
+        $familyMember->name = $validatedData['name'];
+        $familyMember->relationship = $validatedData['relationship'] ?? $familyMember->relationship;
+        $familyMember->mobile = $validatedData['mobile'] ?? $familyMember->mobile;
+        $familyMember->date_of_birth = $validatedData['date_of_birth'] ?? $familyMember->date_of_birth;
+        $familyMember->anniversary_date = $validatedData['anniversary_date'] ?? $familyMember->anniversary_date;
+        $familyMember->gotra = $validatedData['gotra'] ?? $familyMember->gotra;
+        $familyMember->occupation = $validatedData['occupation'] ?? $familyMember->occupation;
+        $familyMember->education = $validatedData['education'] ?? $familyMember->education;
+        $familyMember->blood_group = $validatedData['blood_group'] ?? $familyMember->blood_group;
+        $familyMember->hobbies = $validatedData['hobbies'] ?? $familyMember->hobbies;
+        $familyMember->native_place = $validatedData['native_place'] ?? $familyMember->native_place;
+        $familyMember->notes = $validatedData['notes'] ?? $familyMember->notes;
+        $familyMember->matrimony = $validatedData['matrimony'] ?? $familyMember->matrimony;
+        $familyMember->gender = $validatedData['gender'] ?? $familyMember->gender;
+
+        // 4. Handle incoming file stream updates
         if ($request->hasFile('image')) {
-            // Delete the old file if it exists to clean public directory
+            // Delete old physical file if it exists to clean up storage
             if ($familyMember->image && file_exists(public_path($familyMember->image))) {
                 @unlink(public_path($familyMember->image));
             }
@@ -1385,14 +1477,22 @@ class CustomerController extends Controller
             $image = $request->file('image');
             $imageName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
             $image->move(public_path('uploads/family_members'), $imageName);
-            $validatedData['image'] = 'uploads/family_members/' . $imageName;
+
+            // Set the path directly onto the model property
+            $familyMember->image = 'uploads/family_members/' . $imageName;
         }
 
-        $familyMember->update($validatedData);
+        // 5. Explicitly execute save to the database
+        $familyMember->save();
 
+        // 6. Transform to response array and guarantee full path domain prefixing
         $responseData = $familyMember->toArray();
         if (!empty($responseData['image'])) {
-            $responseData['image'] = (strpos($responseData['image'], 'http') === 0) ? $responseData['image'] : url($responseData['image']);
+            $responseData['image'] = (strpos($responseData['image'], 'http') === 0)
+                ? $responseData['image']
+                : url($responseData['image']);
+        } else {
+            $responseData['image'] = null;
         }
 
         return response()->json([
