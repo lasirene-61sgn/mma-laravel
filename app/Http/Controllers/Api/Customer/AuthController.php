@@ -140,7 +140,7 @@ class AuthController extends Controller
     
     $customer->save();
 
-    $token = $customer->createToken('customer-token')->plainTextToken;
+    $token = $this->issueSingleDeviceToken($customer);
 
     return response()->json([
         'status' => 'success',
@@ -211,7 +211,7 @@ class AuthController extends Controller
         $customer->save();
     }
 
-    $token = $customer->createToken('customer-token')->plainTextToken;
+    $token = $this->issueSingleDeviceToken($customer);
 
     return response()->json([
         'status' => 'success',
@@ -242,8 +242,8 @@ class AuthController extends Controller
             ], 400);
         }
 
-        // Create token for the customer
-        $token = $customer->createToken('customer-token')->plainTextToken;
+        // Create token for the customer (revoking any previous device tokens)
+        $token = $this->issueSingleDeviceToken($customer);
 
         return response()->json([
             'status' => 'success',
@@ -386,8 +386,8 @@ class AuthController extends Controller
         $customer->otp_expires_at = null;
         $customer->save();
 
-        // Create token for the customer
-        $token = $customer->createToken('customer-token')->plainTextToken;
+        // Create token for the customer (revoking any previous device tokens)
+        $token = $this->issueSingleDeviceToken($customer);
 
         return response()->json([
             'status' => 'success',
@@ -395,5 +395,16 @@ class AuthController extends Controller
             'token' => $token,
             'customer' => $customer
         ]);
+    }
+
+    /**
+     * Revoke all existing tokens for the customer and issue a new one.
+     */
+    private function issueSingleDeviceToken(Customer $customer): string
+    {
+        // Delete previous Sanctum tokens so older devices are automatically logged out
+        $customer->tokens()->delete();
+
+        return $customer->createToken('customer-token')->plainTextToken;
     }
 }
