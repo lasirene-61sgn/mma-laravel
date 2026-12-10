@@ -29,12 +29,14 @@
         </div>
     @endif
     
+    @if(\App\Support\AdminPanel::can('event', 'create'))
     <div class="flex justify-between mb-4">
         <a href="{{ route('admin.event.create') }}" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-150 ease-in-out">
             <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
             Add New Event
         </a>
     </div>
+    @endif
 
     <div x-data="{ tab: 'upcoming' }">
         <div class="mb-4 border-b border-gray-200">

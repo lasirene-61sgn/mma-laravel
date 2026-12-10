@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\AboutUs;
 use Illuminate\Support\Facades\Storage;
+use App\Support\AdminPanel;
 
 class AboutUsController extends Controller
 {
@@ -15,7 +16,7 @@ class AboutUsController extends Controller
      */
     public function index()
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         $aboutUs = $admin->aboutUs ?? new AboutUs();
         
         return view('admin.about-us.index', compact('aboutUs'));
@@ -26,7 +27,7 @@ class AboutUsController extends Controller
      */
     public function update(Request $request)
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         
         $request->validate([
             'description' => 'nullable|string',

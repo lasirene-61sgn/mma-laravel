@@ -1,6 +1,6 @@
 @extends('admin.layout.app')
 
-@block('content')
+@section('content')
 <div class="container py-4" style="max-width: 800px;">
     <div class="mb-4">
         <a href="{{ route('admin.customer.family.index', $customer->id) }}" class="text-decoration-none">← Back to Family List</a>
@@ -36,7 +36,8 @@
 
                     <div class="col-md-4">
                         <label class="form-label">Mobile Number</label>
-                        <input type="text" name="mobile" class="form-control" value="{{ old('mobile') }}">
+                        <input type="text" name="mobile" class="form-control @error('mobile') is-invalid @enderror" value="{{ old('mobile') }}">
+                        @error('mobile') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
 
                     <div class="col-md-4">
@@ -92,6 +93,14 @@
                         </div>
                     </div>
 
+                    <div class="col-md-12 my-2">
+                        <div class="form-check form-switch p-3 border rounded bg-light">
+                            <input class="form-check-input ms-0 me-2" type="checkbox" name="enable_viewer_login" value="1" id="viewerLoginSwitch" {{ old('enable_viewer_login') ? 'checked' : '' }}>
+                            <label class="form-check-label fw-semibold" for="viewerLoginSwitch">Enable Family Viewer App Login (View-Only, e.g. Wife)</label>
+                            <div class="small text-muted">Requires a unique Mobile Number. Linked to {{ $customer->name }}'s membership ID with view-only access (no event registration or payments).</div>
+                        </div>
+                    </div>
+
                     <div class="col-md-12">
                         <label class="form-label">Internal Admin Notes</label>
                         <textarea name="notes" class="form-control" rows="3">{{ old('notes') }}</textarea>
@@ -106,4 +115,4 @@
         </div>
     </div>
 </div>
-@endblock
+@endsection

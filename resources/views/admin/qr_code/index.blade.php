@@ -20,6 +20,7 @@
     <div class="bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden">
 
         {{-- Controls Header --}}
+        @if(\App\Support\AdminPanel::can('qrcode', 'create'))
         <div class="p-4 md:p-5 border-b border-gray-100 flex items-center justify-between">
             <a href="{{ route('admin.qr-codes.create') }}"
                class="inline-flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg shadow-md transition duration-200 text-sm">
@@ -29,6 +30,7 @@
                 <span>Add New QR Code</span>
             </a>
         </div>
+        @endif
 
         {{-- Table --}}
         <div class="overflow-x-auto">
@@ -62,6 +64,7 @@
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-center">
                             <div class="flex space-x-2 justify-center">
+                                @if(\App\Support\AdminPanel::can('qrcode', 'edit'))
                                 <a href="{{ route('admin.qr-codes.edit', $qrCode->id) }}"
                                    class="text-blue-600 hover:text-blue-900" title="Edit">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -69,6 +72,8 @@
                                             d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                     </svg>
                                 </a>
+                                @endif
+                                @if(\App\Support\AdminPanel::can('qrcode', 'delete'))
                                 <form action="{{ route('admin.qr-codes.destroy', $qrCode->id) }}" method="POST"
                                       class="inline" onsubmit="return confirm('Delete this QR Code?');">
                                     @csrf
@@ -80,6 +85,7 @@
                                         </svg>
                                     </button>
                                 </form>
+                                @endif
                             </div>
                         </td>
                     </tr>
@@ -92,6 +98,7 @@
                             </svg>
                             <h3 class="mt-2 text-sm font-medium text-gray-900">No QR Codes Found</h3>
                             <p class="mt-1 text-sm text-gray-500">Get started by adding a new QR code.</p>
+                            @if(\App\Support\AdminPanel::can('qrcode', 'create'))
                             <div class="mt-6">
                                 <a href="{{ route('admin.qr-codes.create') }}"
                                    class="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700">
@@ -101,6 +108,7 @@
                                     Add New QR Code
                                 </a>
                             </div>
+                            @endif
                         </td>
                     </tr>
                     @endforelse

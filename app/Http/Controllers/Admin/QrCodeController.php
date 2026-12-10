@@ -7,12 +7,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\QrCode;
 use Illuminate\Support\Facades\Storage;
+use App\Support\AdminPanel;
 
 class QrCodeController extends Controller
 {
     public function index()
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         $qrCodes = QrCode::where('admin_id', $admin->id)->latest()->paginate(10);
         return view('admin.qr_code.index', compact('qrCodes'));
     }
@@ -24,7 +25,7 @@ class QrCodeController extends Controller
 
     public function store(Request $request)
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
 
         $request->validate([
             'app_url' => 'nullable|url|max:255',
@@ -45,14 +46,14 @@ class QrCodeController extends Controller
 
     public function edit($id)
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         $qrCode = QrCode::where('admin_id', $admin->id)->findOrFail($id);
         return view('admin.qr_code.edit', compact('qrCode'));
     }
 
     public function update(Request $request, $id)
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         $qrCode = QrCode::where('admin_id', $admin->id)->findOrFail($id);
 
         $request->validate([
@@ -77,7 +78,7 @@ class QrCodeController extends Controller
 
     public function destroy($id)
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         $qrCode = QrCode::where('admin_id', $admin->id)->findOrFail($id);
 
         if ($qrCode->image) {

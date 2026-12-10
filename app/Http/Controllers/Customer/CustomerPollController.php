@@ -35,6 +35,10 @@ class CustomerPollController extends Controller
     
     public function vote(Request $request, Poll $poll)
     {
+        if (Auth::guard('customer')->user()->isFamilyViewer()) {
+            return redirect()->back()->with('error', 'Family Viewer accounts have view-only access and cannot vote on polls.');
+        }
+
         // Validate the poll belongs to the customer's admin and is active
         if ($poll->admin_id != Auth::guard('customer')->user()->admin_id || !$poll->active) {
             return redirect()->back()->with('error', 'Invalid poll.');

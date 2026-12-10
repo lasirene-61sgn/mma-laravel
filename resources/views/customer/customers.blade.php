@@ -33,9 +33,17 @@
                 </thead>
                 <tbody>
                     @foreach($customers as $customer)
-                        <tr class="hover:bg-gray-50">
+                        @php $isOwnFamily = isset($effectiveCustomerId) && (int) $customer->id === (int) $effectiveCustomerId; @endphp
+                        <tr class="hover:bg-gray-50 {{ $isOwnFamily ? 'bg-indigo-50/40' : '' }}">
                             <td class="py-3 px-4 border-b">
-                                <div class="font-semibold text-gray-800">{{ $customer->name }}</div>
+                                <div class="flex items-center gap-2">
+                                    <span class="font-semibold text-gray-800">{{ $customer->name }}</span>
+                                    @if($isOwnFamily)
+                                        <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">
+                                            Your Account
+                                        </span>
+                                    @endif
+                                </div>
                                 @if($customer->father_name)
                                     <div class="text-sm text-gray-600">{{ $customer->father_name }} (S/o)</div>
                                 @endif

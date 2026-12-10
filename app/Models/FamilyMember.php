@@ -15,6 +15,7 @@ class FamilyMember extends Model
         'image',
         'relationship',
         'mobile',
+        'enable_viewer_login',
         'date_of_birth',
         'anniversary_date',
         'gotra',
@@ -32,7 +33,13 @@ class FamilyMember extends Model
         'date_of_birth' => 'date',
         'anniversary_date' => 'date',
         'matrimony' => 'boolean', // Cast matrimony to boolean
+        'enable_viewer_login' => 'boolean',
     ];
+
+    public function viewerAccount()
+    {
+        return $this->hasOne(Customer::class, 'family_member_id')->where('role', 'family_viewer');
+    }
 
     /**
      * Get the customer that owns this family member.

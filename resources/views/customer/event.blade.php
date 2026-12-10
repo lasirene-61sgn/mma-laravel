@@ -48,7 +48,7 @@
 
                     {{-- Define customer RSVP variable here --}}
                     @php
-                        $customerRsvp = $event->rsvps->where('customer_id', $customer->id)->first();
+                        $customerRsvp = $event->rsvps->where('customer_id', $customer->effectiveCustomerId())->first();
                     @endphp
 
                     <!-- RSVP Section -->
@@ -77,6 +77,10 @@
                                         <span>Children: {{ $customerRsvp->children_count }}</span>
                                     </div>
                                 @endif
+                            </div>
+                        @elseif($customer->isFamilyViewer())
+                            <div class="bg-purple-50 p-3 rounded-lg border border-purple-200 text-sm text-purple-900">
+                                View-only access: Only the primary member can submit or update event RSVPs.
                             </div>
                         @else
                             <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">

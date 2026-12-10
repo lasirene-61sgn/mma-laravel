@@ -146,7 +146,8 @@ class AuthController extends Controller
         'status' => 'success',
         'message' => 'Password set successfully!',
         'token' => $token,
-        'customer' => $customer
+        'customer' => $this->formatAuthCustomer($customer),
+        'permissions' => $customer->getPermissionsArray(),
     ]);
 }
 
@@ -217,7 +218,8 @@ class AuthController extends Controller
         'status' => 'success',
         'message' => 'Login successful',
         'token' => $token,
-        'customer' => $customer
+        'customer' => $this->formatAuthCustomer($customer),
+        'permissions' => $customer->getPermissionsArray(),
     ]);
 }
 
@@ -249,7 +251,8 @@ class AuthController extends Controller
             'status' => 'success',
             'message' => 'Login successful',
             'token' => $token,
-            'customer' => $customer
+            'customer' => $this->formatAuthCustomer($customer),
+            'permissions' => $customer->getPermissionsArray(),
         ]);
     }
 
@@ -393,8 +396,21 @@ class AuthController extends Controller
             'status' => 'success',
             'message' => 'Password reset successfully!',
             'token' => $token,
-            'customer' => $customer
+            'customer' => $this->formatAuthCustomer($customer),
+            'permissions' => $customer->getPermissionsArray(),
         ]);
+    }
+
+    /**
+     * Format customer object for auth responses including linked primary member info for Family Viewers.
+     */
+    private function formatAuthCustomer(Customer $customer): Customer
+    {
+        if ($customer->isFamilyViewer()) {
+            $customer->loadMissing('parentCustomer:id,name,mobile,admin_customer_id');
+        }
+
+        return $customer;
     }
 
     /**

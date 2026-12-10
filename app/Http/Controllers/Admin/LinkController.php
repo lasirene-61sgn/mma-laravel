@@ -6,12 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Link;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Support\AdminPanel;
 
 class LinkController extends Controller
 {
     public function index()
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         $link = Link::where('admin_id', $admin->id)->first();
         return view('admin.links.index', compact('link'));
     }
@@ -32,7 +33,7 @@ class LinkController extends Controller
             'linkedin_link'=> 'nullable',
             'youtube_link' => 'nullable',
         ]);
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         Link::create([
             'admin_id' => $admin->id,
             'whatsapp_link' =>$request->input('whatsapp_link'),
@@ -48,7 +49,7 @@ class LinkController extends Controller
 
     public function edit($id)
     {
-        $link = Link::findOrFail($id);
+        $link = Link::where('admin_id', AdminPanel::adminId())->findOrFail($id);
         return view('admin.links.edit', compact('link'));
     }
 
@@ -63,7 +64,7 @@ class LinkController extends Controller
             'linkedin_link'=> 'nullable',
             'youtube_link' => 'nullable',
         ]);
-        $link = Link::findOrFail($id);
+        $link = Link::where('admin_id', AdminPanel::adminId())->findOrFail($id);
         $link->update([
             'whatsapp_link' =>$request->input('whatsapp_link'),
             'facebook_link' => $request->input('facebook_link'),
@@ -78,7 +79,7 @@ class LinkController extends Controller
 
     public function destroy($id)
     {
-        $link = Link::findOrFail($id);
+        $link = Link::where('admin_id', AdminPanel::adminId())->findOrFail($id);
         $link->delete();
         return redirect()->route('admin.links.index')->with('success', 'deleted');
     }

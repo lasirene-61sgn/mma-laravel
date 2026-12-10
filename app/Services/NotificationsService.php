@@ -82,6 +82,37 @@ class NotificationsService
             }
         }
     }
+
+    /**
+     * Create notification for a new event programme registration opening
+     */
+    public function createEventProgrammeAddedNotification($adminId, $programme)
+    {
+        $customers = Customer::where('admin_id', $adminId)->get();
+
+        foreach ($customers as $customer) {
+            Notification::create([
+                'customer_id' => $customer->id,
+                'type' => 'event_programme_added',
+                'message' => 'New event registration open: ' . $programme->name,
+                'related_id' => $programme->id,
+                'related_type' => 'event_programme',
+            ]);
+
+            if ($this->realTimeNotificationService) {
+                $this->realTimeNotificationService->sendRealTimeNotification(
+                    $customer->id,
+                    'event_programme_added',
+                    'New event registration open: ' . $programme->name,
+                    [
+                        'programme_id' => $programme->id,
+                        'programme_name' => $programme->name,
+                        'programme_date' => optional($programme->programme_date)->format('Y-m-d'),
+                    ]
+                );
+            }
+        }
+    }
     
     /**
      * Create notification for a new banner
@@ -152,8 +183,8 @@ class NotificationsService
      */
     public function createTodaysBirthdaysNotifications()
     {
-        // Get all customers with today's birthday
-        $todayBirthdays = Customer::whereNotNull('date_of_birth')
+        // Get all primary customers with today's birthday
+        $todayBirthdays = Customer::primaryMembers()->whereNotNull('date_of_birth')
             ->whereRaw('MONTH(date_of_birth) = ?', [Carbon::now()->month])
             ->whereRaw('DAY(date_of_birth) = ?', [Carbon::now()->day])
             ->get();
@@ -217,8 +248,8 @@ class NotificationsService
      */
     public function createTodaysAnniversariesNotifications()
     {
-        // Get all customers with today's anniversary
-        $todayAnniversaries = Customer::whereNotNull('anniversary_date')
+        // Get all primary customers with today's anniversary
+        $todayAnniversaries = Customer::primaryMembers()->whereNotNull('anniversary_date')
             ->whereRaw('MONTH(anniversary_date) = ?', [Carbon::now()->month])
             ->whereRaw('DAY(anniversary_date) = ?', [Carbon::now()->day])
             ->get();

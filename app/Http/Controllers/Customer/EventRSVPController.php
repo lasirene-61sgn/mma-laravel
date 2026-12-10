@@ -21,6 +21,10 @@ class EventRSVPController extends Controller
         if (!$customer || !$customer->admin_id) {
             return redirect()->back()->with('error', 'Invalid customer data.');
         }
+
+        if ($customer->isFamilyViewer()) {
+            return redirect()->back()->with('error', 'Family Viewer accounts have view-only access and cannot submit event RSVPs.');
+        }
         
         // Validate the event exists and belongs to the same admin
         $event = Event::where('id', $eventId)
@@ -80,6 +84,10 @@ class EventRSVPController extends Controller
         // Validate that the customer has an admin
         if (!$customer || !$customer->admin_id) {
             return redirect()->route('customer.event')->with('error', 'Invalid customer data.');
+        }
+
+        if ($customer->isFamilyViewer()) {
+            return redirect()->route('customer.event')->with('error', 'Family Viewer accounts have view-only access and cannot mark QR attendance.');
         }
         
         // Validate the event exists and belongs to the same admin
@@ -158,9 +166,9 @@ class EventRSVPController extends Controller
             ], 404);
         }
         
-        // Get RSVP status
+        // Get RSVP status (linked to primary member for Family Viewers)
         $rsvp = EventRSVP::where('event_id', $event->id)
-            ->where('customer_id', $customer->id)
+            ->where('customer_id', $customer->effectiveCustomerId())
             ->first();
             
         return response()->json([

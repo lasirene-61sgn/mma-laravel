@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Models\FamilyMember;
 use App\Models\Village;
+use App\Services\FamilyViewerSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Ai\Ai;
+use App\Support\AdminPanel;
 
 class CustomerController extends Controller
 {
@@ -19,7 +22,7 @@ class CustomerController extends Controller
      */
     private function getCurrentAdminId()
     {
-        return Auth::guard('admin')->id();
+        return AdminPanel::adminId();
     }
 
     /**
@@ -27,7 +30,7 @@ class CustomerController extends Controller
      */
     private function getFieldPermissions()
     {
-        return Auth::guard('admin')->user()->customer_field_permissions ?? [];
+        return AdminPanel::admin()?->customer_field_permissions ?? [];
     }
 
     /**
@@ -39,7 +42,7 @@ class CustomerController extends Controller
 
         // CRITICAL FIX: Only fetch customers created by the current admin (paginated)
         // Sort by ID ascending to show oldest customers first (order of creation)
-        $customers = Customer::with('village')
+        $customers = Customer::primaryMembers()->with(['village', 'familyViewers'])
             ->where('admin_id', $adminId)
             ->orderBy('id', 'asc')
             ->paginate(10); // Show 10 customers per page
@@ -47,7 +50,7 @@ class CustomerController extends Controller
         // Get all customers for printing (without pagination)
         // Limit to 5000 records to balance usability with performance
         // Sort by ID ascending to show oldest customers first (order of creation)
-        $allCustomers = Customer::with('village')
+        $allCustomers = Customer::primaryMembers()->with('village')
             ->where('admin_id', $adminId)
             ->orderBy('id', 'asc')
             ->limit(5000)
@@ -123,6 +126,12 @@ class CustomerController extends Controller
             'family.*.mobile' => 'nullable|string|max:20',
             'family.*.date_of_birth' => 'nullable|date',
             'family.*.image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+
+            // Wife / Family Viewer details
+            'wife_name' => 'nullable|string|max:100|required_if:wife_enable_login,1',
+            'wife_mobile' => 'nullable|string|max:20|required_if:wife_enable_login,1',
+            'wife_date_of_birth' => 'nullable|date',
+            'wife_enable_login' => 'nullable|boolean',
         ]);
 
         // Safety check: Ensure the selected village belongs to the current admin
@@ -150,6 +159,7 @@ class CustomerController extends Controller
         ]));
 
         // 3. Process and create family members if any are provided
+        $syncService = app(FamilyViewerSyncService::class);
         if ($request->has('family') && is_array($request->family)) {
             foreach ($request->family as $index => $familyData) {
                 // Check if a dedicated profile picture was uploaded for this family index item
@@ -161,9 +171,13 @@ class CustomerController extends Controller
                 }
 
                 // Save relationship array attached directly to the new customer ID
-                $customer->familyMembers()->create($familyData);
+                $member = $customer->familyMembers()->create($familyData);
+                $syncService->syncForFamilyMember($customer, $member, !empty($familyData['enable_viewer_login']));
             }
         }
+
+        // 4. Process Wife / Family Viewer section if provided
+        $this->syncWifeFromRequest($request, $customer);
 
         return redirect()->route('admin.customer.index')->with('success', 'Customer and family profile created successfully!');
     }
@@ -216,7 +230,11 @@ class CustomerController extends Controller
         // Get field permissions
         $fieldPermissions = $this->getFieldPermissions();
 
-        return view('admin.customer.edit', compact('customer', 'villages', 'fieldPermissions'));
+        $wifeMember = $customer->familyMembers()
+            ->whereRaw('LOWER(COALESCE(relationship, "")) IN (?, ?)', ['wife', 'spouse'])
+            ->first();
+
+        return view('admin.customer.edit', compact('customer', 'villages', 'fieldPermissions', 'wifeMember'));
     }
 
     /**
@@ -264,6 +282,12 @@ class CustomerController extends Controller
             'native_place' => 'nullable|string|max:100',
             'status' => 'required|in:active,inactive',
             'background_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:4096',
+
+            // Wife / Family Viewer details
+            'wife_name' => 'nullable|string|max:100|required_if:wife_enable_login,1',
+            'wife_mobile' => 'nullable|string|max:20|required_if:wife_enable_login,1',
+            'wife_date_of_birth' => 'nullable|date',
+            'wife_enable_login' => 'nullable|boolean',
         ]);
 
         // Safety check: Ensure the selected village is either owned by the admin or the existing saved one
@@ -295,6 +319,11 @@ class CustomerController extends Controller
         }
 
         $customer->update($validatedData);
+
+        // Keep linked family viewer status in sync with primary customer
+        $customer->familyViewers()->update(['status' => $customer->status]);
+
+        $this->syncWifeFromRequest($request, $customer);
 
         return redirect()->route('admin.customer.index')->with('success', 'Customer updated successfully!');
     }
@@ -619,7 +648,8 @@ class CustomerController extends Controller
             'name' => 'required|string|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'relationship' => 'nullable|string|max:100',
-            'mobile' => 'nullable|string|max:20',
+            'mobile' => 'nullable|string|max:20|required_if:enable_viewer_login,1',
+            'enable_viewer_login' => 'nullable|boolean',
             'date_of_birth' => 'nullable|date',
             'anniversary_date' => 'nullable|date',
             'gotra' => 'nullable|string|max:100',
@@ -640,7 +670,13 @@ class CustomerController extends Controller
             $validatedData['image'] = 'uploads/family_members/' . $imageName;
         }
 
-        $customer->familyMembers()->create($validatedData);
+        $familyMember = $customer->familyMembers()->create($validatedData);
+
+        app(FamilyViewerSyncService::class)->syncForFamilyMember(
+            $customer,
+            $familyMember,
+            $request->boolean('enable_viewer_login')
+        );
 
         return redirect()->route('admin.customer.family.index', $customer->id)
             ->with('success', 'Family member added successfully!');
@@ -675,7 +711,8 @@ class CustomerController extends Controller
             'name' => 'required|string|max:100',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'relationship' => 'nullable|string|max:100',
-            'mobile' => 'nullable|string|max:20',
+            'mobile' => 'nullable|string|max:20|required_if:enable_viewer_login,1',
+            'enable_viewer_login' => 'nullable|boolean',
             'date_of_birth' => 'nullable|date',
             'anniversary_date' => 'nullable|date',
             'gotra' => 'nullable|string|max:100',
@@ -702,6 +739,12 @@ class CustomerController extends Controller
 
         $familyMember->update($validatedData);
 
+        app(FamilyViewerSyncService::class)->syncForFamilyMember(
+            $customer,
+            $familyMember,
+            $request->boolean('enable_viewer_login')
+        );
+
         return redirect()->route('admin.customer.family.index', $customer->id)
             ->with('success', 'Family member updated successfully!');
     }
@@ -721,9 +764,53 @@ class CustomerController extends Controller
             File::delete(public_path($familyMember->image));
         }
 
+        app(FamilyViewerSyncService::class)->removeForFamilyMember($familyMember);
+
         $familyMember->delete();
 
         return redirect()->route('admin.customer.family.index', $customer->id)
             ->with('success', 'Family member deleted successfully!');
+    }
+
+    /**
+     * Create or update the Wife FamilyMember & linked Family Viewer login from Customer create/edit form.
+     */
+    private function syncWifeFromRequest(Request $request, Customer $customer): void
+    {
+        $wifeName = trim((string) $request->input('wife_name', ''));
+        $wifeMobile = trim((string) $request->input('wife_mobile', ''));
+        $wifeDob = $request->input('wife_date_of_birth');
+        $enableLogin = $request->boolean('wife_enable_login');
+
+        $wifeMember = $customer->familyMembers()
+            ->whereRaw('LOWER(COALESCE(relationship, "")) IN (?, ?)', ['wife', 'spouse'])
+            ->first();
+
+        if ($wifeName === '' && $wifeMobile === '' && !$enableLogin) {
+            if ($wifeMember && $wifeMember->enable_viewer_login) {
+                app(FamilyViewerSyncService::class)->syncForFamilyMember($customer, $wifeMember, false);
+            }
+            return;
+        }
+
+        if ($wifeMember) {
+            $wifeMember->update([
+                'name' => $wifeName !== '' ? $wifeName : $wifeMember->name,
+                'mobile' => $wifeMobile !== '' ? $wifeMobile : $wifeMember->mobile,
+                'date_of_birth' => $wifeDob ?: $wifeMember->date_of_birth,
+                'gender' => $wifeMember->gender ?: 'female',
+            ]);
+        } else {
+            $wifeMember = $customer->familyMembers()->create([
+                'name' => $wifeName !== '' ? $wifeName : ($customer->name . ' (Wife)'),
+                'relationship' => 'Wife',
+                'gender' => 'female',
+                'mobile' => $wifeMobile !== '' ? $wifeMobile : null,
+                'date_of_birth' => $wifeDob ?: null,
+                'anniversary_date' => $customer->anniversary_date,
+            ]);
+        }
+
+        app(FamilyViewerSyncService::class)->syncForFamilyMember($customer, $wifeMember, $enableLogin);
     }
 }

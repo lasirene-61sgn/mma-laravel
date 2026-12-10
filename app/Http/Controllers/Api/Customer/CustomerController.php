@@ -30,6 +30,14 @@ use Illuminate\Support\Facades\File;
 
 class CustomerController extends Controller
 {
+    private function familyViewerForbidden(string $action = 'perform this action')
+    {
+        return response()->json([
+            'status' => 'error',
+            'message' => "Family Viewer accounts have view-only access and cannot {$action}.",
+        ], 403);
+    }
+
     /**
      * Display the customer profile
      */
@@ -51,6 +59,17 @@ class CustomerController extends Controller
 
         // Convert to array to safely modify the response data
         $responseData = $customer->toArray();
+        $responseData['role'] = $customer->isFamilyViewer() ? 'family_viewer' : 'primary';
+        $responseData['is_family_viewer'] = $customer->isFamilyViewer();
+        $responseData['permissions'] = $customer->getPermissionsArray();
+
+        if ($customer->isFamilyViewer()) {
+            $parent = $customer->parentCustomer()->select('id', 'name', 'mobile', 'admin_customer_id')->first();
+            $responseData['parent_customer'] = $parent;
+            $responseData['membership_id'] = $parent?->admin_customer_id;
+        } else {
+            $responseData['membership_id'] = $customer->admin_customer_id;
+        }
 
         // FIX 1 & 2: Separate into independent IF statements so BOTH execute
         if ($customer->image) {
@@ -81,6 +100,10 @@ class CustomerController extends Controller
     public function updateProfile(Request $request)
     {
         $customer = Auth::guard('sanctum')->user();
+
+        if ($customer && $customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('modify profile details');
+        }
 
         $validatedData = $request->validate([
             'name' => 'required|string|max:100',
@@ -438,9 +461,9 @@ class CustomerController extends Controller
 
 
         // ==========================================
-        // STEP B: FETCH AND FORMAT REGULAR CUSTOMERS
+        // STEP B: FETCH AND FORMAT REGULAR CUSTOMERS (primary members only)
         // ==========================================
-        $query = Customer::with(['village', 'familyMembers'])
+        $query = Customer::primaryMembers()->with(['village', 'familyMembers'])
             ->where('admin_id', $customer->admin_id)
             ->orderBy('name', 'asc');
 
@@ -460,8 +483,8 @@ class CustomerController extends Controller
 
         $customers = $query->get();
 
-        // Track unseen customers logic (Unchanged)
-        $unseenCustomerIds = Customer::where('admin_id', $customer->admin_id)
+        // Track unseen customers logic (primary members only)
+        $unseenCustomerIds = Customer::primaryMembers()->where('admin_id', $customer->admin_id)
             ->whereDoesntHave('viewers', function ($q) use ($customer) {
                 $q->where('user_id', $customer->id);
             })
@@ -555,8 +578,8 @@ class CustomerController extends Controller
             ], 400);
         }
 
-        // Get the specific customer from the same admin (with village and family members)
-        $targetCustomer = Customer::with(['village', 'familyMembers'])
+        // Get the specific primary customer from the same admin (with village and family members)
+        $targetCustomer = Customer::primaryMembers()->with(['village', 'familyMembers'])
             ->where('id', $id)
             ->where('admin_id', $customer->admin_id)
             ->first();
@@ -801,19 +824,23 @@ class CustomerController extends Controller
     {
         $customer = Auth::guard('sanctum')->user();
 
-        // Get event items from same admin with RSVP status
+        $effectiveCustomerId = $customer->effectiveCustomerId();
+        $isViewer = $customer->isFamilyViewer();
+
+        // Get event items from same admin with RSVP status (linked to primary member for Family Viewers)
         $events = Event::where('admin_id', $customer->admin_id)
             ->where('status', 'active')
-            ->with(['rsvps' => function ($query) use ($customer) {
-                $query->where('customer_id', $customer->id);
+            ->with(['rsvps' => function ($query) use ($effectiveCustomerId) {
+                $query->where('customer_id', $effectiveCustomerId);
             }])
             ->orderBy('created_at', 'desc')
             ->get();
 
         // Add full image URLs and RSVP status
-        $eventsWithUrls = $events->map(function ($event) {
+        $eventsWithUrls = $events->map(function ($event) use ($isViewer) {
 
             $eventArray = $event->toArray();
+            $eventArray['is_read_only'] = $isViewer;
 
             // Convert image_paths array into full URLs
             $eventArray['image_paths'] = collect($event->image_paths)->map(function ($path) {
@@ -1308,8 +1335,8 @@ class CustomerController extends Controller
     {
         $customer = Auth::guard('sanctum')->user();
 
-        // Get all family members for the customer
-        $familyMembers = $customer->familyMembers()->get();
+        // Get all family members for the effective primary customer
+        $familyMembers = FamilyMember::where('customer_id', $customer->effectiveCustomerId())->get();
 
         // Convert to array to safely manipulate the image URLs uniformally
         $formattedMembers = $familyMembers->toArray();
@@ -1337,8 +1364,10 @@ class CustomerController extends Controller
     {
         $customer = Auth::guard('sanctum')->user();
 
-        // Get the specific family member for the customer
-        $familyMember = $customer->familyMembers()->where('id', $id)->first();
+        // Get the specific family member for the effective primary customer
+        $familyMember = FamilyMember::where('customer_id', $customer->effectiveCustomerId())
+            ->where('id', $id)
+            ->first();
 
         // Check if family member exists and belongs to the customer
         if (!$familyMember) {
@@ -1370,6 +1399,10 @@ class CustomerController extends Controller
     public function createFamilyMember(Request $request)
     {
         $customer = Auth::guard('sanctum')->user();
+
+        if ($customer && $customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('add family members');
+        }
 
         $validatedData = $request->validate([
             'name' => 'required|string|max:100',
@@ -1421,6 +1454,10 @@ class CustomerController extends Controller
     public function updateFamilyMember(Request $request, $id)
     {
         $customer = Auth::guard('sanctum')->user();
+
+        if ($customer && $customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('update family members');
+        }
 
         // 1. Get the specific family member belonging to this authenticated customer
         $familyMember = $customer->familyMembers()->where('id', $id)->first();
@@ -1509,6 +1546,10 @@ class CustomerController extends Controller
     {
         $customer = Auth::guard('sanctum')->user();
 
+        if ($customer && $customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('delete family members');
+        }
+
         // Get the specific family member for the customer
         $familyMember = $customer->familyMembers()->where('id', $id)->first();
 
@@ -1567,6 +1608,10 @@ class CustomerController extends Controller
     {
         $customer = Auth::guard('sanctum')->user();
 
+        if ($customer && $customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('vote on polls');
+        }
+
         // Validate the poll belongs to the customer's admin and is active
         $poll = Poll::where('id', $pollId)
             ->where('admin_id', $customer->admin_id)
@@ -1623,8 +1668,8 @@ class CustomerController extends Controller
             ], 400);
         }
 
-        // 1. Get all customers with birthdays (Eager loading full village relation like showCustomer)
-        $allBirthdays = Customer::where('admin_id', $customer->admin_id)
+        // 1. Get all primary customers with birthdays (Eager loading full village relation like showCustomer)
+        $allBirthdays = Customer::primaryMembers()->where('admin_id', $customer->admin_id)
             ->whereNotNull('date_of_birth')
             ->with('village') // Changed from 'village:id,name' to load full schema data
             ->get();
@@ -1731,8 +1776,8 @@ class CustomerController extends Controller
             ], 400);
         }
 
-        // 1. Get all customers with anniversaries (Eager loading full village relation like showCustomer)
-        $allAnniversaries = Customer::where('admin_id', $customer->admin_id)
+        // 1. Get all primary customers with anniversaries (Eager loading full village relation like showCustomer)
+        $allAnniversaries = Customer::primaryMembers()->where('admin_id', $customer->admin_id)
             ->whereNotNull('anniversary_date')
             ->with('village') // Loads full schema structural properties
             ->get();
@@ -1853,7 +1898,7 @@ class CustomerController extends Controller
                 $q->where('user_id', $customer->id);
             })->count();
 
-        $customerCount = Customer::where('admin_id', $customer->admin_id)
+        $customerCount = Customer::primaryMembers()->where('admin_id', $customer->admin_id)
             ->whereDoesntHave('viewers', function ($q) use ($customer) {
                 $q->where('user_id', $customer->id);
             })->count();
@@ -2062,6 +2107,10 @@ class CustomerController extends Controller
             ], 400);
         }
 
+        if ($customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('respond to or register for events');
+        }
+
         // Validate the event exists and belongs to the same admin
         $event = Event::where('id', $eventId)
             ->where('admin_id', $customer->admin_id)
@@ -2138,13 +2187,14 @@ class CustomerController extends Controller
             ], 404);
         }
 
-        // Get RSVP status
+        // Get RSVP status (linked to primary member for Family Viewers)
         $rsvp = EventRSVP::where('event_id', $event->id)
-            ->where('customer_id', $customer->id)
+            ->where('customer_id', $customer->effectiveCustomerId())
             ->first();
 
         return response()->json([
             'status' => 'success',
+            'is_read_only' => $customer->isFamilyViewer(),
             'data' => $rsvp
         ]);
     }
@@ -2298,8 +2348,8 @@ class CustomerController extends Controller
         $from_dob = $request->query('from_dob');
         $to_dob = $request->query('to_dob');
 
-        // Start Query
-        $query = Customer::where('admin_id', $customer->admin_id)
+        // Start Query (primary members only)
+        $query = Customer::primaryMembers()->where('admin_id', $customer->admin_id)
             ->whereHas('familyMembers', function ($q) use ($gender, $min_age, $max_age, $from_dob, $to_dob) {
                 $q->where('matrimony', true);
 
@@ -2388,6 +2438,10 @@ class CustomerController extends Controller
                 'status' => 'error',
                 'message' => 'Unauthorized.'
             ], 401);
+        }
+
+        if ($customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('delete or reset the account');
         }
 
         // Reset password related fields

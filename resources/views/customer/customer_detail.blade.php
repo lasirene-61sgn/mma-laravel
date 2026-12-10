@@ -133,6 +133,29 @@
                 @endif
             </div>
         </div>
+
+        @if($targetCustomer->familyMembers->isNotEmpty())
+        <!-- Family Members Information -->
+        <div class="bg-gray-50 rounded-lg p-6 md:col-span-2">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">Family Members ({{ $targetCustomer->familyMembers->count() }})</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                @foreach($targetCustomer->familyMembers as $member)
+                    <div class="bg-white rounded-lg border border-gray-200 p-4">
+                        <div class="font-semibold text-gray-900">{{ $member->name }}</div>
+                        @if($member->relationship)
+                            <div class="text-xs text-indigo-700 font-medium mt-0.5">{{ $member->relationship }}</div>
+                        @endif
+                        @if($member->mobile)
+                            <div class="text-xs text-gray-600 mt-1">Mobile: {{ $member->mobile }}</div>
+                        @endif
+                        @if($member->date_of_birth)
+                            <div class="text-xs text-gray-600">DOB: {{ \Carbon\Carbon::parse($member->date_of_birth)->format('d M Y') }}</div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
     </div>
 </div>
 @endsection

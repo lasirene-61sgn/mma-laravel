@@ -52,6 +52,10 @@ return [
             'driver' => 'session',
             'provider' => 'customers', // Use the customers provider
         ],
+        'staff' => [
+            'driver' => 'session',
+            'provider' => 'staff',
+        ],
     ],
 
     /*
@@ -87,6 +91,10 @@ return [
         'customers' => [ // Added customers provider
             'driver' => 'eloquent',
             'model' => App\Models\Customer::class,
+        ],
+        'staff' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\Staff::class,
         ],
 
         // 'users' => [

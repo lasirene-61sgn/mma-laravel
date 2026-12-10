@@ -119,12 +119,16 @@
                                          x-transition:leave-end="transform opacity-0 scale-95" 
                                          role="menu">
                                         <div class="py-1" role="none">
+                                            @if(\App\Support\AdminPanel::can('event', 'edit'))
                                             <a href="{{ route('admin.event.edit', $event->id) }}" class="text-gray-700 block px-4 py-2 text-xs hover:bg-gray-100">Edit Event</a>
+                                            @endif
+                                            @if(\App\Support\AdminPanel::can('event', 'delete'))
                                             <form action="{{ route('admin.event.destroy', $event->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to delete this event?');">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="w-full text-left text-red-600 block px-4 py-2 text-xs hover:bg-gray-100">Delete Event</button>
                                             </form>
+                                            @endif
                                             <div class="border-t border-gray-100 my-1"></div>
                                             <span class="text-gray-900 block px-4 py-1 text-xs font-semibold">Reports:</span>
                                             <a href="{{ route('admin.event.rsvp-reports', ['event' => $event->id, 'type' => 'accepted']) }}" class="text-gray-700 block px-4 py-1 text-xs hover:bg-gray-100">Accepted ({{ $event->acceptedRsvpCount() }})</a>
@@ -165,13 +169,17 @@
                                 
                                 <a href="{{ route('admin.event.rsvp-details', $event->id) }}" class="w-full px-3 py-1.5 text-xs font-medium text-white bg-blue-500 rounded-md hover:bg-blue-600 transition duration-150 ease-in-out text-center">RSVPs</a>
                                 <a href="{{ route('admin.event.attendance', $event->id) }}" class="w-full px-3 py-1.5 text-xs font-medium text-white bg-green-500 rounded-md hover:bg-green-600 transition duration-150 ease-in-out text-center">Attendance</a>
+                                @if(\App\Support\AdminPanel::can('event', 'edit'))
                                 <a href="{{ route('admin.event.edit', $event->id) }}" class="w-full px-3 py-1.5 text-xs font-medium text-white bg-yellow-500 rounded-md hover:bg-yellow-600 transition duration-150 ease-in-out text-center">Edit</a>
+                                @endif
                                 
+                                @if(\App\Support\AdminPanel::can('event', 'delete'))
                                 <form action="{{ route('admin.event.destroy', $event->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to delete this event?');">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="w-full px-3 py-1.5 text-xs font-medium text-white bg-red-600 rounded-md hover:bg-red-700 transition duration-150 ease-in-out text-center">Delete</button>
                                 </form>
+                                @endif
                             </div>
                         </td>
                     </tr>

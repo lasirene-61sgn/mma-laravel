@@ -8,12 +8,13 @@ use App\Models\CustomerPlan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
+use App\Support\AdminPanel;
 
 class CustomerPlanController extends Controller
 {
     private function getCurrentAdminId()
     {
-        return Auth::guard('admin')->id();
+        return AdminPanel::adminId();
     }
     
     /**

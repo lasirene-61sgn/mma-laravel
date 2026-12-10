@@ -42,6 +42,8 @@ class AdminAuthController extends Controller
             ];
 
             if (Auth::guard('admin')->attempt($credentials, $request->boolean('remember'))) {
+                Auth::guard('staff')->logout();
+                $request->session()->forget('committee_member');
                 $request->session()->regenerate();
                 return redirect()->intended(route('admin.dashboard'));
             }
@@ -57,6 +59,7 @@ class AdminAuthController extends Controller
                 if (in_array($role, $allowedRoles)) {
                     // Since committee members are not stored in the admins table, 
                     // we'll create a session that identifies them as authorized committee members.
+                    Auth::guard('staff')->logout();
                     $request->session()->put('committee_member', $committeeMember);
                     $request->session()->regenerate();
                     return redirect()->intended(route('admin.dashboard'));

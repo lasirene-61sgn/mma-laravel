@@ -6,10 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Helpline;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Support\AdminPanel;
 class HelplineController extends Controller
 {
     private function getAdminId(){
-        return Auth::guard('admin')->id();
+        return AdminPanel::adminId();
     }
 
     public function index(){

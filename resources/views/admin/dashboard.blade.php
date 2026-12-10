@@ -3,6 +3,46 @@
 @section('title', 'Dashboard')
 
 @section('content')
+@if(!empty($isStaff))
+<div class="card mb-6">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <div>
+            <h2 class="text-xl font-semibold text-gray-800 mb-0">Welcome, {{ $staff->name ?? 'Staff' }}</h2>
+            <p class="text-sm text-gray-500 mb-0">Permissions assigned by your administrator</p>
+        </div>
+        <span class="badge bg-primary">Staff Panel</span>
+    </div>
+    <div class="card-body">
+        @if(!empty($staffPermissions))
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                @foreach($staffPermissions as $moduleKey => $perm)
+                    <div class="border rounded-lg p-3 bg-gray-50 flex flex-col justify-between">
+                        <div>
+                            <div class="font-semibold text-gray-800 mb-2">{{ $perm['label'] }}</div>
+                            <div class="flex flex-wrap gap-1 mb-3">
+                                @foreach($perm['actions'] as $act)
+                                    <span class="badge {{ $act === 'view' ? 'bg-info text-dark' : ($act === 'create' ? 'bg-success' : 'bg-warning text-dark') }}">
+                                        {{ ucfirst($act) }}
+                                    </span>
+                                @endforeach
+                            </div>
+                        </div>
+                        <a href="{{ route($perm['route']) }}" class="btn btn-sm btn-outline-primary">
+                            Open {{ $perm['label'] }}
+                        </a>
+                    </div>
+                @endforeach
+            </div>
+        @else
+            <div class="alert alert-warning mb-0">
+                No module permissions have been assigned to your account yet. Please contact your administrator.
+            </div>
+        @endif
+    </div>
+</div>
+@endif
+
+@if(empty($isStaff) || !empty($canViewDashboard))
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
     <!-- Customers Count -->
     <div class="card">
@@ -151,4 +191,5 @@
         @endif
     </div>
 </div>
+@endif
 @endsection

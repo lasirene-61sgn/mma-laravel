@@ -16,7 +16,7 @@ class FamilyMemberController extends Controller
     public function index()
     {
         $customer = Auth::guard('customer')->user();
-        $familyMembers = $customer->familyMembers()->get();
+        $familyMembers = FamilyMember::where('customer_id', $customer->effectiveCustomerId())->get();
         return view('customer.family_members.index', compact('familyMembers'));
     }
 
@@ -25,6 +25,9 @@ class FamilyMemberController extends Controller
      */
     public function create()
     {
+        if (Auth::guard('customer')->user()->isFamilyViewer()) {
+            return redirect()->route('customer.family.members.index')->with('error', 'Family Viewer accounts have view-only access and cannot modify family members.');
+        }
         return view('customer.family_members.create');
     }
 
@@ -34,6 +37,9 @@ class FamilyMemberController extends Controller
     public function store(Request $request)
     {
         $customer = Auth::guard('customer')->user();
+        if ($customer->isFamilyViewer()) {
+            return redirect()->route('customer.family.members.index')->with('error', 'Family Viewer accounts have view-only access and cannot add family members.');
+        }
         
         $validatedData = $request->validate([
             'name' => 'required|string|max:100',
@@ -72,8 +78,8 @@ class FamilyMemberController extends Controller
      */
     public function show(FamilyMember $familyMember)
     {
-        // Ensure the family member belongs to the authenticated customer
-        if ($familyMember->customer_id !== Auth::guard('customer')->id()) {
+        // Ensure the family member belongs to the authenticated family unit
+        if ($familyMember->customer_id !== Auth::guard('customer')->user()->effectiveCustomerId()) {
             abort(403);
         }
         
@@ -85,6 +91,9 @@ class FamilyMemberController extends Controller
      */
     public function edit(FamilyMember $familyMember)
     {
+        if (Auth::guard('customer')->user()->isFamilyViewer()) {
+            return redirect()->route('customer.family.members.index')->with('error', 'Family Viewer accounts have view-only access and cannot edit family members.');
+        }
         // Ensure the family member belongs to the authenticated customer
         if ($familyMember->customer_id !== Auth::guard('customer')->id()) {
             abort(403);
@@ -98,6 +107,9 @@ class FamilyMemberController extends Controller
      */
     public function update(Request $request, FamilyMember $familyMember)
     {
+        if (Auth::guard('customer')->user()->isFamilyViewer()) {
+            return redirect()->route('customer.family.members.index')->with('error', 'Family Viewer accounts have view-only access and cannot edit family members.');
+        }
         // Ensure the family member belongs to the authenticated customer
         if ($familyMember->customer_id !== Auth::guard('customer')->id()) {
             abort(403);
@@ -143,6 +155,9 @@ class FamilyMemberController extends Controller
      */
     public function destroy(FamilyMember $familyMember)
     {
+        if (Auth::guard('customer')->user()->isFamilyViewer()) {
+            return redirect()->route('customer.family.members.index')->with('error', 'Family Viewer accounts have view-only access and cannot delete family members.');
+        }
         // Ensure the family member belongs to the authenticated customer
         if ($familyMember->customer_id !== Auth::guard('customer')->id()) {
             abort(403);

@@ -17,6 +17,14 @@ class NotificationApiController extends Controller
 
     public function broadcastNotification(Request $request)
     {
+        $user = $request->user();
+        if ($user instanceof \App\Models\Customer && $user->isFamilyViewer()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Family Viewer accounts have view-only access and cannot send broadcast notifications.',
+            ], 403);
+        }
+
         $request->validate([
             'type' => 'required|string',
             'message' => 'required|string',

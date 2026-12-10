@@ -22,15 +22,19 @@ class CustomerController extends Controller
     public function dashboard()
     {
         $customer = Auth::guard('customer')->user();
+        $effectiveId = $customer->effectiveCustomerId();
+        $effectiveCustomer = $customer->isFamilyViewer() && $customer->parentCustomer
+            ? $customer->parentCustomer
+            : $customer;
         
         // Get customer plans
-        $plans = $customer->customerPlans()->get();
+        $plans = $effectiveCustomer->customerPlans()->get();
         
-        // Get family members added by this customer
-        $familyMembers = $customer->familyMembers()->get();
+        // Get family members added by this family unit
+        $familyMembers = $effectiveCustomer->familyMembers()->get();
         
         // Get family members with matrimony status
-        $matrimonyMembers = $customer->familyMembers()->where('matrimony', true)->get();
+        $matrimonyMembers = $effectiveCustomer->familyMembers()->where('matrimony', true)->get();
         
         // Get banners from the same admin
         $banners = \App\Models\Banner::where('admin_id', $customer->admin_id)
@@ -46,14 +50,14 @@ class CustomerController extends Controller
             ->limit(3)
             ->get();
 
-        // Get birthdays for the current month from both customers and family members
-        $customerBirthdays = Customer::where('admin_id', $customer->admin_id)
+        // Get birthdays for the current month from primary customers and family members
+        $customerBirthdays = Customer::primaryMembers()->where('admin_id', $customer->admin_id)
             ->whereNotNull('date_of_birth')
             ->whereRaw('MONTH(date_of_birth) = ?', [Carbon::now()->month])
             ->orderByRaw('DAY(date_of_birth)')
             ->get();
 
-        $familyBirthdays = \App\Models\FamilyMember::where('customer_id', $customer->id)
+        $familyBirthdays = \App\Models\FamilyMember::where('customer_id', $effectiveId)
             ->whereNotNull('date_of_birth')
             ->whereRaw('MONTH(date_of_birth) = ?', [Carbon::now()->month])
             ->orderByRaw('DAY(date_of_birth)')
@@ -87,14 +91,14 @@ class CustomerController extends Controller
             return $item['date']->day;
         })->values();
 
-        // Get anniversaries for the current month from both customers and family members
-        $customerAnniversaries = Customer::where('admin_id', $customer->admin_id)
+        // Get anniversaries for the current month from primary customers and family members
+        $customerAnniversaries = Customer::primaryMembers()->where('admin_id', $customer->admin_id)
             ->whereNotNull('anniversary_date')
             ->whereRaw('MONTH(anniversary_date) = ?', [Carbon::now()->month])
             ->orderByRaw('DAY(anniversary_date)')
             ->get();
 
-        $familyAnniversaries = \App\Models\FamilyMember::where('customer_id', $customer->id)
+        $familyAnniversaries = \App\Models\FamilyMember::where('customer_id', $effectiveId)
             ->whereNotNull('anniversary_date')
             ->whereRaw('MONTH(anniversary_date) = ?', [Carbon::now()->month])
             ->orderByRaw('DAY(anniversary_date)')
@@ -171,6 +175,9 @@ class CustomerController extends Controller
     public function editProfile()
     {
         $customer = Auth::guard('customer')->user();
+        if ($customer->isFamilyViewer()) {
+            return redirect()->route('customer.profile')->with('error', 'Family Viewer accounts have view-only access and cannot edit profile details.');
+        }
         return view('customer.edit_profile', compact('customer'));
     }
 
@@ -180,6 +187,9 @@ class CustomerController extends Controller
     public function updateProfile(Request $request)
     {
         $customer = Auth::guard('customer')->user();
+        if ($customer->isFamilyViewer()) {
+            return redirect()->route('customer.profile')->with('error', 'Family Viewer accounts have view-only access and cannot edit profile details.');
+        }
         
         $request->validate([
             'name' => 'required|string|max:100',
@@ -262,10 +272,13 @@ class CustomerController extends Controller
             return redirect()->route('customer.dashboard')->with('error', 'Invalid customer data. Please contact administrator.');
         }
         
-        // Get all customers from the same admin with all necessary relationships (paginated)
-        $customers = Customer::with(['village'])
+        $effectiveCustomerId = $customer->effectiveCustomerId();
+
+        // Get all primary customers from the same admin (including the logged-in family unit first)
+        $customers = Customer::primaryMembers()->with(['village', 'familyMembers'])
             ->where('admin_id', $customer->admin_id)
-            ->where('id', '!=', $customer->id) // Exclude the current customer
+            ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$effectiveCustomerId])
+            ->orderBy('name', 'asc')
             ->paginate(10); // Show 10 customers per page
         
         // Log the results
@@ -274,7 +287,7 @@ class CustomerController extends Controller
             'admin_id' => $customer->admin_id
         ]);
         
-        return view('customer.customers', compact('customers'));
+        return view('customer.customers', compact('customers', 'effectiveCustomerId'));
     }
     
     /**
@@ -293,8 +306,8 @@ class CustomerController extends Controller
             return redirect()->route('customer.dashboard')->with('error', 'Invalid customer data. Please contact administrator.');
         }
         
-        // Get the specific customer from the same admin
-        $targetCustomer = Customer::with(['village'])
+        // Get the specific primary customer from the same admin
+        $targetCustomer = Customer::primaryMembers()->with(['village', 'familyMembers'])
             ->where('id', $id)
             ->where('admin_id', $customer->admin_id)
             ->first();
@@ -440,12 +453,13 @@ class CustomerController extends Controller
     public function event()
     {
         $customer = Auth::guard('customer')->user();
+        $effectiveCustomerId = $customer->effectiveCustomerId();
         
-        // Get event items from the same admin with RSVP information
+        // Get event items from the same admin with RSVP information (linked to primary member)
         $events = \App\Models\Event::where('admin_id', $customer->admin_id)
             ->where('status', 'active')
-            ->with(['rsvps' => function($query) use ($customer) {
-                $query->where('customer_id', $customer->id);
+            ->with(['rsvps' => function($query) use ($effectiveCustomerId) {
+                $query->where('customer_id', $effectiveCustomerId);
             }])
             ->orderBy('created_at', 'desc')
             ->get();

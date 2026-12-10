@@ -10,15 +10,19 @@
             </div>
             <div>
                 @if(!$link)
+                    @if(\App\Support\AdminPanel::can('links', 'create'))
                     <a href="{{ route('admin.links.create') }}" class="inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors duration-200 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                         Add Social Links
                     </a>
+                    @endif
                 @else
+                    @if(\App\Support\AdminPanel::can('links', 'edit'))
                     <a href="{{ route('admin.links.edit', $link->id) }}" class="inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-amber-900 bg-amber-100 hover:bg-amber-200 transition-colors duration-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                         Edit Links
                     </a>
+                    @endif
                 @endif
             </div>
         </div>
@@ -141,6 +145,7 @@
                     </table>
                 </div>
 
+                @if(\App\Support\AdminPanel::can('links', 'delete'))
                 <div class="mt-6 flex justify-end">
                     <form action="{{ route('admin.links.destroy', $link->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to clear all configuration links? This cannot be undone.');">
                         @csrf
@@ -151,6 +156,7 @@
                         </button>
                     </form>
                 </div>
+                @endif
             @else
                 <div class="text-center py-16 px-4 border-2 border-dashed border-gray-200 rounded-xl max-w-md mx-auto my-4">
                     <div class="w-12 h-12 rounded-full bg-gray-50 flex items-center justify-center mx-auto mb-4">

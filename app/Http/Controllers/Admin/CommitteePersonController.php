@@ -8,25 +8,24 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use App\Support\AdminPanel;
 
 class CommitteePersonController extends Controller
 {
     public function index()
     {
-        // Check if admin is authenticated
-        if (!Auth::guard('admin')->check()) {
+        $adminId = AdminPanel::adminId();
+        if (!$adminId) {
             return redirect()->route('admin.login')->with('error', 'Please log in to access the committee members.');
         }
-        
-        $adminId = Auth::guard('admin')->id();
+
         $people = CommitteePerson::where('admin_id', $adminId)->orderBy('sort_order', 'asc')->paginate(10);
         return view('admin.committee_person.index', compact('people'));
     }
 
     public function create()
     {
-        // Check if admin is authenticated
-        if (!Auth::guard('admin')->check()) {
+        if (!AdminPanel::adminId()) {
             return redirect()->route('admin.login')->with('error', 'Please log in to create a committee member.');
         }
         
@@ -36,8 +35,7 @@ class CommitteePersonController extends Controller
 
     public function store(Request $request)
     {
-        // Check if admin is authenticated
-        if (!Auth::guard('admin')->check()) {
+        if (!AdminPanel::adminId()) {
             return redirect()->route('admin.login')->with('error', 'Please log in to create a committee member.');
         }
         
@@ -57,7 +55,7 @@ class CommitteePersonController extends Controller
         }
 
         CommitteePerson::create([
-            'admin_id' => Auth::guard('admin')->id(), // CAPTURING ADMIN ID
+            'admin_id' => AdminPanel::adminId(), // CAPTURING ADMIN ID
             'name' => $request->name,
             'phone' => $request->phone,
             'password' => Hash::make($request->password), // HASHING PASSWORD

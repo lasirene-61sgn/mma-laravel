@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\Poll;
 use App\Models\PollResponse;
 use Illuminate\Support\Facades\Auth;
+use App\Support\AdminPanel;
 
 class PollController extends Controller
 {
@@ -15,7 +16,7 @@ class PollController extends Controller
      */
     public function index()
     {
-        $polls = Poll::where('admin_id', Auth::guard('admin')->id())
+        $polls = Poll::where('admin_id', AdminPanel::adminId())
             ->withCount('responses')
             ->latest()
             ->paginate(10);
@@ -41,7 +42,7 @@ class PollController extends Controller
         ]);
 
         Poll::create([
-            'admin_id' => Auth::guard('admin')->id(),
+            'admin_id' => AdminPanel::adminId(),
             'description' => $request->description,
             'active' => true,
         ]);
@@ -55,7 +56,7 @@ class PollController extends Controller
      */
     public function show(string $id)
     {
-        $poll = Poll::where('admin_id', Auth::guard('admin')->id())
+        $poll = Poll::where('admin_id', AdminPanel::adminId())
             ->with('responses.customer')
             ->findOrFail($id);
             
@@ -67,7 +68,7 @@ class PollController extends Controller
      */
     public function edit(string $id)
     {
-        $poll = Poll::where('admin_id', Auth::guard('admin')->id())
+        $poll = Poll::where('admin_id', AdminPanel::adminId())
             ->findOrFail($id);
             
         return view('admin.polls.edit', compact('poll'));
@@ -78,7 +79,7 @@ class PollController extends Controller
      */
     public function update(Request $request, string $id)
     {
-        $poll = Poll::where('admin_id', Auth::guard('admin')->id())
+        $poll = Poll::where('admin_id', AdminPanel::adminId())
             ->findOrFail($id);
             
         $request->validate([
@@ -100,7 +101,7 @@ class PollController extends Controller
      */
     public function destroy(string $id)
     {
-        $poll = Poll::where('admin_id', Auth::guard('admin')->id())
+        $poll = Poll::where('admin_id', AdminPanel::adminId())
             ->findOrFail($id);
             
         $poll->delete();
@@ -114,7 +115,7 @@ class PollController extends Controller
      */
     public function toggleActive(Request $request, string $id)
     {
-        $poll = Poll::where('admin_id', Auth::guard('admin')->id())
+        $poll = Poll::where('admin_id', AdminPanel::adminId())
             ->findOrFail($id);
             
         $poll->update(['active' => !$poll->active]);

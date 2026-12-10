@@ -119,6 +119,7 @@
                 </svg>
                 Print Directory
             </button>
+            @if(\App\Support\AdminPanel::can('customer', 'create'))
             <a href="{{ route('admin.customer.create') }}" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700 transition duration-150 ease-in-out">
                 <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -132,12 +133,13 @@
                 Bulk Upload
             </a>
             
-            <!-- <a href="{{ route('admin.customer.scan-create-form') }}" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-purple-600 hover:bg-purple-700 transition duration-150 ease-in-out shadow-sm no-print">
+            <a href="{{ route('admin.customer.scan-create-form') }}" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-purple-600 hover:bg-purple-700 transition duration-150 ease-in-out shadow-sm no-print">
                 <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h.01M16 20a2 2 0 01-2 2H8a2 2 0 01-2-2V6a2 2 0 012-2h6a2 2 0 012 2v14z" />
                 </svg>
                 Scan & Create Customer
-            </a> -->
+            </a>
+            @endif
         </div>
     </div>
 
@@ -147,7 +149,7 @@
 
     @php
     // Assuming $fieldPermissions is defined in the controller or Auth setup
-    $fieldPermissions = Auth::guard('admin')->user()->customer_field_permissions ?? [];
+    $fieldPermissions = \App\Support\AdminPanel::admin()?->customer_field_permissions ?? [];
 
     // Calculate colspan properly
     $baseColumns = ['id', 'village', 'area', 'created_at', 'updated_at'];
@@ -201,6 +203,11 @@
                             @if(empty($fieldPermissions) || in_array('father_name', $fieldPermissions))
                             <small class="text-xs text-gray-500">{{ $customer->father_name }} (S/o)</small>
                             @endif
+                            @if($customer->familyViewers->isNotEmpty())
+                            <span class="mt-1 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-purple-100 text-purple-800">
+                                Wife View-Only Login ({{ $customer->familyViewers->first()->mobile }})
+                            </span>
+                            @endif
                         </td>
                         @endif
                         @if(empty($fieldPermissions) || in_array('image', $fieldPermissions))
@@ -235,11 +242,19 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
                                     </svg>
                                 </a>
+                                <a href="{{ route('admin.customer.family.index', $customer->id) }}" class="text-purple-600 hover:text-purple-900" title="Family Members & Wife Login">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    </svg>
+                                </a>
+                                @if(\App\Support\AdminPanel::can('customer', 'edit'))
                                 <a href="{{ route('admin.customer.edit', $customer->id) }}" class="text-blue-600 hover:text-blue-900" title="Edit">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
                                     </svg>
                                 </a>
+                                @endif
+                                @if(\App\Support\AdminPanel::can('customer', 'delete'))
                                 <form action="{{ route('admin.customer.destroy', $customer->id) }}" method="POST" class="inline" onsubmit="return confirm('Are you sure you want to delete this customer?');">
                                     @csrf
                                     @method('DELETE')
@@ -249,6 +264,7 @@
                                         </svg>
                                     </button>
                                 </form>
+                                @endif
                                 
                                 {{-- CLEAN FIXED FAMILY MEMBERS ACTION LINK --}}
                                 <a href="{{ route('admin.customer.family.index', $customer->id) }}" class="inline-flex items-center px-2 py-1 bg-teal-600 text-white text-xs font-medium rounded hover:bg-teal-700 transition" title="Family Members">
@@ -267,6 +283,7 @@
                             <p class="mt-1 text-sm text-gray-500">
                                 Get started by adding a new customer or bulk uploading.
                             </p>
+                            @if(\App\Support\AdminPanel::can('customer', 'create'))
                             <div class="mt-6">
                                 <a href="{{ route('admin.customer.create') }}"
                                     class="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
@@ -276,6 +293,7 @@
                                     Add New Customer
                                 </a>
                             </div>
+                            @endif
                         </td>
                     </tr>
                     @endforelse

@@ -16,6 +16,9 @@ class Customer extends Authenticatable
 
     protected $fillable = [
         'admin_id',
+        'role',
+        'parent_customer_id',
+        'family_member_id',
         'village_id',
         'area',
         'name',
@@ -68,6 +71,10 @@ class Customer extends Authenticatable
         'anniversary_date' => 'date',
     ];
 
+    protected $appends = [
+        'is_family_viewer',
+    ];
+
     /**
      * Boot the model.
      */
@@ -75,17 +82,80 @@ class Customer extends Authenticatable
     {
         parent::boot();
 
-        // Automatically assign admin_customer_id before creating a customer
+        // Automatically assign admin_customer_id for primary members only
         static::creating(function ($customer) {
+            if ($customer->isFamilyViewer()) {
+                $customer->admin_customer_id = null;
+                return;
+            }
+
             if (is_null($customer->admin_customer_id)) {
-                // Get the next admin_customer_id for this admin
                 $lastCustomer = static::where('admin_id', $customer->admin_id)
+                    ->whereNull('parent_customer_id')
                     ->orderBy('admin_customer_id', 'desc')
                     ->first();
-                
+
                 $customer->admin_customer_id = $lastCustomer ? $lastCustomer->admin_customer_id + 1 : 1;
             }
         });
+    }
+
+    public function scopePrimaryMembers($query)
+    {
+        return $query->where(function ($q) {
+            $q->where('role', 'primary')->orWhereNull('role');
+        })->whereNull('parent_customer_id');
+    }
+
+    public function isFamilyViewer(): bool
+    {
+        return $this->role === 'family_viewer' || !is_null($this->parent_customer_id);
+    }
+
+    public function getIsFamilyViewerAttribute(): bool
+    {
+        return $this->isFamilyViewer();
+    }
+
+    public function effectiveCustomerId(): int
+    {
+        return ($this->isFamilyViewer() && $this->parent_customer_id)
+            ? (int) $this->parent_customer_id
+            : (int) $this->id;
+    }
+
+    public function getPermissionsArray(): array
+    {
+        $isViewer = $this->isFamilyViewer();
+
+        return [
+            'role' => $isViewer ? 'family_viewer' : 'primary',
+            'is_family_viewer' => $isViewer,
+            'can_register_events' => !$isViewer,
+            'can_modify_events' => !$isViewer,
+            'can_make_payments' => !$isViewer,
+            'can_edit_profile' => !$isViewer,
+            'can_manage_family' => !$isViewer,
+            'can_vote_polls' => !$isViewer,
+            'can_view_events' => true,
+            'can_view_directory' => true,
+            'can_view_birthdays_anniversaries' => true,
+        ];
+    }
+
+    public function parentCustomer()
+    {
+        return $this->belongsTo(Customer::class, 'parent_customer_id');
+    }
+
+    public function familyViewers()
+    {
+        return $this->hasMany(Customer::class, 'parent_customer_id');
+    }
+
+    public function linkedFamilyMember()
+    {
+        return $this->belongsTo(FamilyMember::class, 'family_member_id');
     }
 
     public function admin(){
@@ -114,6 +184,11 @@ class Customer extends Authenticatable
     public function eventRsvps()
     {
         return $this->hasMany(EventRSVP::class);
+    }
+
+    public function eventProgrammeRegistrations()
+    {
+        return $this->hasMany(EventProgrammeRegistration::class, 'customer_id');
     }
     
     public function notifications()

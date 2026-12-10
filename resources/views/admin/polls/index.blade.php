@@ -9,12 +9,14 @@
             <h1 class="text-2xl font-bold text-gray-900">Polls</h1>
             <p class="text-gray-600 mt-1">Manage your polls and view responses</p>
         </div>
+        @if(\App\Support\AdminPanel::can('polls', 'create'))
         <a href="{{ route('admin.polls.create') }}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg inline-flex items-center transition duration-150">
             <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
             </svg>
             Add New Poll
         </a>
+        @endif
     </div>
 </div>
 
@@ -68,6 +70,7 @@
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
                                         </svg>
                                     </a>
+                                    @if(\App\Support\AdminPanel::can('polls', 'edit'))
                                     <a href="{{ route('admin.polls.edit', $poll) }}" class="text-blue-600 hover:text-blue-900">
                                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
@@ -88,6 +91,8 @@
                                             @endif
                                         </button>
                                     </form>
+                                    @endif
+                                    @if(\App\Support\AdminPanel::can('polls', 'delete'))
                                     <form action="{{ route('admin.polls.destroy', $poll) }}" method="POST" class="inline" onsubmit="return confirm('Are you sure you want to delete this poll?')">
                                         @csrf
                                         @method('DELETE')
@@ -97,6 +102,7 @@
                                             </svg>
                                         </button>
                                     </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
@@ -117,6 +123,7 @@
             </svg>
             <h3 class="mt-2 text-sm font-medium text-gray-900">No polls</h3>
             <p class="mt-1 text-sm text-gray-500">Get started by creating a new poll.</p>
+            @if(\App\Support\AdminPanel::can('polls', 'create'))
             <div class="mt-6">
                 <a href="{{ route('admin.polls.create') }}" class="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none">
                     <svg class="-ml-1 mr-2 h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -125,6 +132,7 @@
                     New Poll
                 </a>
             </div>
+            @endif
         </div>
     @endif
 </div>

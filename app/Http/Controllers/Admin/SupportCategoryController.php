@@ -6,16 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\SupportCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Support\AdminPanel;
 
 class SupportCategoryController extends Controller
 {
     public function store(Request $request)
     {
-        $request->validate(['name' => 'required|string|max:255|unique:support_categories,name,NULL,id,admin_id,' . Auth::guard('admin')->id()]);
+        $request->validate(['name' => 'required|string|max:255|unique:support_categories,name,NULL,id,admin_id,' . AdminPanel::adminId()]);
 
         $supportCategory = SupportCategory::create([
             'name' => $request->name,
-            'admin_id' => Auth::guard('admin')->id(), // Assign the current admin
+            'admin_id' => AdminPanel::adminId(), // Assign the current admin
         ]);
 
         return response()->json([

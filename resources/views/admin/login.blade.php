@@ -198,6 +198,10 @@
             </form>
             
             <div class="footer">
+                <p class="mb-1">
+                    Staff Member?
+                    <a href="{{ route('staff.login') }}" class="text-blue-600 hover:underline font-medium">Staff Login</a>
+                </p>
                 <p>© {{ date('Y') }} Admin Panel. All rights reserved.</p>
             </div>
         </div>

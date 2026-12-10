@@ -12,7 +12,7 @@
 
     @php
     // Assuming $fieldPermissions is defined in the controller or Auth setup
-    $fieldPermissions = Auth::guard('admin')->user()->customer_field_permissions ?? [];
+    $fieldPermissions = \App\Support\AdminPanel::admin()?->customer_field_permissions ?? [];
     @endphp
     <!-- ================= FAMILY MEMBERS SECTION ================= -->
     <!-- <div class="mt-8 border-t border-gray-200 pt-6">
@@ -473,6 +473,36 @@
             id="background_image"
             name="background_image">
         @error('background_image')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
+    </div>
+
+    {{-- Wife / Family Viewer Login Section --}}
+    <div class="mt-6 mb-6 p-5 rounded-xl border border-purple-200 bg-purple-50/40">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+            <div>
+                <h3 class="text-base font-semibold text-purple-900">Wife / Family Viewer App Login (View-Only)</h3>
+                <p class="text-xs text-purple-700">Linked to husband's membership. Allows viewing directory, birthdays, anniversaries, and read-only event details.</p>
+            </div>
+            <label class="inline-flex items-center space-x-2 cursor-pointer">
+                <input type="checkbox" name="wife_enable_login" value="1" {{ old('wife_enable_login') ? 'checked' : '' }} class="h-4 w-4 text-purple-600 border-gray-300 rounded">
+                <span class="text-sm font-medium text-purple-900">Enable Wife App Login</span>
+            </label>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+                <label for="wife_name" class="block text-sm font-medium text-gray-700 mb-1">Wife Name</label>
+                <input type="text" id="wife_name" name="wife_name" value="{{ old('wife_name') }}" class="form-input w-full px-3 py-2 border rounded-lg @error('wife_name') border-red-500 @enderror">
+                @error('wife_name')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label for="wife_mobile" class="block text-sm font-medium text-gray-700 mb-1">Wife Mobile Number</label>
+                <input type="text" id="wife_mobile" name="wife_mobile" value="{{ old('wife_mobile') }}" class="form-input w-full px-3 py-2 border rounded-lg @error('wife_mobile') border-red-500 @enderror">
+                @error('wife_mobile')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label for="wife_date_of_birth" class="block text-sm font-medium text-gray-700 mb-1">Wife Date of Birth</label>
+                <input type="date" id="wife_date_of_birth" name="wife_date_of_birth" value="{{ old('wife_date_of_birth') }}" class="form-input w-full px-3 py-2 border rounded-lg">
+            </div>
+        </div>
     </div>
 
     {{-- Submission Buttons --}}

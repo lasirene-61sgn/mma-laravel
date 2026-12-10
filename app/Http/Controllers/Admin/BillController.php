@@ -8,6 +8,7 @@ use App\Models\Customer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use App\Support\AdminPanel;
 
 class BillController extends Controller
 {
@@ -16,7 +17,7 @@ class BillController extends Controller
      */
     public function index()
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         $bills = Bill::where('admin_id', $admin->id)
             ->with('customer')
             ->orderBy('created_at', 'desc')
@@ -30,7 +31,7 @@ class BillController extends Controller
      */
     public function create()
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         // Get customers with paid plans
         $customers = Customer::where('admin_id', $admin->id)
             ->whereHas('customerPlans', function ($query) {
@@ -47,7 +48,7 @@ class BillController extends Controller
      */
     public function store(Request $request)
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         
         $validatedData = $request->validate([
             'customer_id' => 'required|exists:customers,id,admin_id,'.$admin->id,
@@ -80,7 +81,7 @@ class BillController extends Controller
     public function show(Bill $bill)
     {
         // Ensure the bill belongs to the authenticated admin
-        if ($bill->admin_id !== Auth::guard('admin')->id()) {
+        if ((int) $bill->admin_id !== (int) AdminPanel::adminId()) {
             abort(403);
         }
 
@@ -93,11 +94,11 @@ class BillController extends Controller
     public function edit(Bill $bill)
     {
         // Ensure the bill belongs to the authenticated admin
-        if ($bill->admin_id !== Auth::guard('admin')->id()) {
+        if ((int) $bill->admin_id !== (int) AdminPanel::adminId()) {
             abort(403);
         }
 
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         // Get customers with paid plans
         $customers = Customer::where('admin_id', $admin->id)
             ->whereHas('customerPlans', function ($query) {
@@ -115,7 +116,7 @@ class BillController extends Controller
     public function update(Request $request, Bill $bill)
     {
         // Ensure the bill belongs to the authenticated admin
-        if ($bill->admin_id !== Auth::guard('admin')->id()) {
+        if ((int) $bill->admin_id !== (int) AdminPanel::adminId()) {
             abort(403);
         }
 
@@ -141,7 +142,7 @@ class BillController extends Controller
     public function destroy(Bill $bill)
     {
         // Ensure the bill belongs to the authenticated admin
-        if ($bill->admin_id !== Auth::guard('admin')->id()) {
+        if ((int) $bill->admin_id !== (int) AdminPanel::adminId()) {
             abort(403);
         }
 
@@ -155,7 +156,7 @@ class BillController extends Controller
      */
     public function getCustomerDetails($customerId)
     {
-        $admin = Auth::guard('admin')->user();
+        $admin = AdminPanel::admin();
         $customer = Customer::where('id', $customerId)
             ->where('admin_id', $admin->id)
             ->first();

@@ -113,9 +113,11 @@
                 <a href="{{ route('admin.bills.show', $bill) }}?receipt=true" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
                     View Receipt
                 </a>
+                @if(\App\Support\AdminPanel::can('bills', 'edit'))
                 <a href="{{ route('admin.bills.edit', $bill) }}" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
                     Edit Bill
                 </a>
+                @endif
                 <a href="{{ route('admin.bills.index') }}" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
                     ← Back to Bills
                 </a>

@@ -14,12 +14,14 @@
         </div>
         
         {{-- Add Family Member Button --}}
+        @if(\App\Support\AdminPanel::can('customer', 'create'))
         <a href="{{ route('admin.customer.family.create', $customer->id) }}" class="inline-flex items-center px-4 py-2 text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm mt-4 md:mt-0">
             <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
             </svg>
             Add Family Member
         </a>
+        @endif
     </div>
 
     {{-- System Success Alerts --}}
@@ -75,7 +77,12 @@
 
                             {{-- Phone connection info --}}
                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                {{ $member->mobile ?? '—' }}
+                                <div>{{ $member->mobile ?? '—' }}</div>
+                                @if($member->enable_viewer_login)
+                                    <span class="mt-1 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-purple-100 text-purple-800">
+                                        View-Only App Login
+                                    </span>
+                                @endif
                             </td>
 
                             {{-- Gender identifier --}}
@@ -94,13 +101,16 @@
                             <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-center">
                                 <div class="flex space-x-3 justify-center items-center">
                                     {{-- Edit Link --}}
+                                    @if(\App\Support\AdminPanel::can('customer', 'edit'))
                                     <a href="{{ route('admin.customer.family.edit', [$customer->id, $member->id]) }}" class="text-blue-600 hover:text-blue-900" title="Edit">
                                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
                                         </svg>
                                     </a>
+                                    @endif
 
                                     {{-- Delete Form Component --}}
+                                    @if(\App\Support\AdminPanel::can('customer', 'delete'))
                                     <form action="{{ route('admin.customer.family.destroy', [$customer->id, $member->id]) }}" method="POST" class="inline" onsubmit="return confirm('Are you sure you want to remove this family member?');">
                                         @csrf
                                         @method('DELETE')
@@ -110,6 +120,7 @@
                                             </svg>
                                         </button>
                                     </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

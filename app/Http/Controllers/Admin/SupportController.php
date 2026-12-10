@@ -9,12 +9,13 @@ use App\Models\SupportCategory; // Renamed Model
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
+use App\Support\AdminPanel;
 
 class SupportController extends Controller
 {
     public function index(Request $request)
     {
-        $adminId = Auth::guard('admin')->id();
+        $adminId = AdminPanel::adminId();
         
         // Get the selected category ID from the request
         $categoryId = $request->get('category_id');
@@ -42,8 +43,8 @@ class SupportController extends Controller
     public function create()
     {
         // Get only support types and categories created by the current admin
-        $supportTypes = SupportType::where('admin_id', Auth::guard('admin')->id())->get();
-        $supportCategories = SupportCategory::where('admin_id', Auth::guard('admin')->id())->get();
+        $supportTypes = SupportType::where('admin_id', AdminPanel::adminId())->get();
+        $supportCategories = SupportCategory::where('admin_id', AdminPanel::adminId())->get();
         return view('admin.supports.create', compact('supportTypes', 'supportCategories'));
     }
 
@@ -53,8 +54,8 @@ class SupportController extends Controller
             'name' => 'required|string|max:255',
             'image' => 'required|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
             'phone' => 'nullable|string|max:20',
-            'support_type_id' => 'required|exists:support_types,id,admin_id,' . Auth::guard('admin')->id(),
-            'support_category_id' => 'required|exists:support_categories,id,admin_id,' . Auth::guard('admin')->id(),
+            'support_type_id' => 'required|exists:support_types,id,admin_id,' . AdminPanel::adminId(),
+            'support_category_id' => 'required|exists:support_categories,id,admin_id,' . AdminPanel::adminId(),
         ]);
 
         $imagePath = null;
@@ -69,7 +70,7 @@ class SupportController extends Controller
             'phone' => $request->phone,
             'support_type_id' => $request->support_type_id,
             'support_category_id' => $request->support_category_id,
-            'admin_id' => Auth::guard('admin')->id(), // Assign the current admin
+            'admin_id' => AdminPanel::adminId(), // Assign the current admin
         ]);
 
         return redirect()->route('admin.supports.index') 
@@ -79,19 +80,19 @@ class SupportController extends Controller
     public function edit(Support $support) // Uses route model binding
     {
         // Ensure the support entry belongs to the current admin
-        if ($support->admin_id !== Auth::guard('admin')->id()) {
+        if ($support->admin_id !== AdminPanel::adminId()) {
             abort(403, 'Unauthorized access to support entry.');
         }
         
-        $supportTypes = SupportType::where('admin_id', Auth::guard('admin')->id())->get();
-        $supportCategories = SupportCategory::where('admin_id', Auth::guard('admin')->id())->get();
+        $supportTypes = SupportType::where('admin_id', AdminPanel::adminId())->get();
+        $supportCategories = SupportCategory::where('admin_id', AdminPanel::adminId())->get();
         return view('admin.supports.edit', compact('support', 'supportTypes', 'supportCategories'));
     }
 
     public function update(Request $request, Support $support)
     {
         // Ensure the support entry belongs to the current admin
-        if ($support->admin_id !== Auth::guard('admin')->id()) {
+        if ($support->admin_id !== AdminPanel::adminId()) {
             abort(403, 'Unauthorized access to support entry.');
         }
         
@@ -99,8 +100,8 @@ class SupportController extends Controller
             'name' => 'required|string|max:255',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
             'phone' => 'nullable|string|max:20',
-            'support_type_id' => 'required|exists:support_types,id,admin_id,' . Auth::guard('admin')->id(),
-            'support_category_id' => 'required|exists:support_categories,id,admin_id,' . Auth::guard('admin')->id(),
+            'support_type_id' => 'required|exists:support_types,id,admin_id,' . AdminPanel::adminId(),
+            'support_category_id' => 'required|exists:support_categories,id,admin_id,' . AdminPanel::adminId(),
         ]);
 
         $data = $request->except(['_token', '_method', 'image']);
@@ -124,7 +125,7 @@ class SupportController extends Controller
     public function destroy(Support $support)
     {
         // Ensure the support entry belongs to the current admin
-        if ($support->admin_id !== Auth::guard('admin')->id()) {
+        if ($support->admin_id !== AdminPanel::adminId()) {
             abort(403, 'Unauthorized access to support entry.');
         }
         

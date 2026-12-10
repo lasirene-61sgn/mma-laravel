@@ -10,14 +10,14 @@ use App\Models\GalleryItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
+use App\Support\AdminPanel;
 
 class GalleryItemController extends Controller
 {
     // Get the ID of the currently logged-in Admin
     private function getAdminId()
     {
-        // Adjust 'admin' to your guard name if different
-        return Auth::guard('admin')->id(); 
+        return AdminPanel::adminId();
     }
 
     /**
