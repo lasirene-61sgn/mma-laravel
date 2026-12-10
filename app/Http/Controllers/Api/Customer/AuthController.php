@@ -23,7 +23,7 @@ class AuthController extends Controller
 
         // Find customer by mobile number
         $customer = Customer::where('mobile', $request->mobile)->first();
-        
+
         // Check if customer has already set a password
         if ($customer->is_password_set && $customer->password) {
             return response()->json([
@@ -35,10 +35,10 @@ class AuthController extends Controller
                 ]
             ], 400);
         }
-        
+
         // Initialize WhatsApp OTP service
         $whatsappOTPService = new WhatsAppOTPService();
-        
+
         // Generate a random 6-digit OTP
         $otp = $whatsappOTPService->generateOTP();
         $customer->otp = $otp;
@@ -47,7 +47,7 @@ class AuthController extends Controller
 
         // Send OTP via WhatsApp using MSG91
         $result = $whatsappOTPService->sendOTP($request->mobile, $otp);
-        
+
         if ($result['success']) {
             return response()->json([
                 'status' => 'success',
@@ -95,7 +95,7 @@ class AuthController extends Controller
                     'message' => 'Invalid OTP. Please check the OTP and try again.'
                 ], 400);
             }
-            
+
             if (!$customer->otp_expires_at || $customer->otp_expires_at->isPast()) {
                 return response()->json([
                     'status' => 'error',
@@ -103,7 +103,7 @@ class AuthController extends Controller
                 ], 400);
             }
         }
-        
+
         // REMOVED: Do not clear the OTP here if you need to check it again 
         // in the resetPassword() or setPassword() step next.
 
@@ -118,110 +118,110 @@ class AuthController extends Controller
      * Set password for the customer
      */
     public function setPassword(Request $request)
-{
-    $request->validate([
-        'customer_id' => 'required|exists:customers,id',
-        'password' => 'required|string|min:6|confirmed',
-        'fcm_token' => 'nullable|string', // Added this
-    ]);
+    {
+        $request->validate([
+            'customer_id' => 'required|exists:customers,id',
+            'password' => 'required|string|min:6|confirmed',
+            'fcm_token' => 'nullable|string', // Added this
+        ]);
 
-    $customer = Customer::findOrFail($request->customer_id);
-    
-    // Update password and other fields
-    $customer->password = Hash::make($request->password);
-    $customer->is_password_set = true;
-    $customer->otp = null;
-    $customer->otp_expires_at = null;
-    
-    // Update FCM token if provided in the request
-    if ($request->has('fcm_token')) {
-        $customer->fcm_token = $request->fcm_token;
+        $customer = Customer::findOrFail($request->customer_id);
+
+        // Update password and other fields
+        $customer->password = Hash::make($request->password);
+        $customer->is_password_set = true;
+        $customer->otp = null;
+        $customer->otp_expires_at = null;
+
+        // Update FCM token if provided in the request
+        if ($request->has('fcm_token')) {
+            $customer->fcm_token = $request->fcm_token;
+        }
+
+        $customer->save();
+
+        $token = $this->issueSingleDeviceToken($customer);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Password set successfully!',
+            'token' => $token,
+            'customer' => $this->formatAuthCustomer($customer),
+            'permissions' => $customer->getPermissionsArray(),
+        ]);
     }
-    
-    $customer->save();
-
-    $token = $this->issueSingleDeviceToken($customer);
-
-    return response()->json([
-        'status' => 'success',
-        'message' => 'Password set successfully!',
-        'token' => $token,
-        'customer' => $this->formatAuthCustomer($customer),
-        'permissions' => $customer->getPermissionsArray(),
-    ]);
-}
 
     /**
      * Unified login method - handles both OTP and password login
      */
     public function login(Request $request)
-{
-    $request->validate([
-        'mobile' => 'required|string',
-        'password' => 'nullable|string',
-        'otp' => 'nullable|string',
-        'fcm_token' => 'nullable|string' // Added this
-    ]);
+    {
+        $request->validate([
+            'mobile' => 'required|string',
+            'password' => 'nullable|string',
+            'otp' => 'nullable|string',
+            'fcm_token' => 'nullable|string' // Added this
+        ]);
 
-    $customer = Customer::where('mobile', $request->mobile)->first();
+        $customer = Customer::where('mobile', $request->mobile)->first();
 
-    if (!$customer) {
-        return response()->json(['status' => 'error', 'message' => 'Customer not found'], 404);
-    }
+        if (!$customer) {
+            return response()->json(['status' => 'error', 'message' => 'Customer not found'], 404);
+        }
 
-    // --- Start existing logic for Password/OTP verification ---
-    if ($customer->is_password_set && $customer->password) {
-        if ($request->filled('password')) {
-            if (!Hash::check($request->password, $customer->password)) {
-                return response()->json(['status' => 'error', 'message' => 'Invalid password'], 400);
+        // --- Start existing logic for Password/OTP verification ---
+        if ($customer->is_password_set && $customer->password) {
+            if ($request->filled('password')) {
+                if (!Hash::check($request->password, $customer->password)) {
+                    return response()->json(['status' => 'error', 'message' => 'Invalid password'], 400);
+                }
+            } elseif ($request->filled('otp')) {
+                // Verify OTP logic
+                if (!$customer->otp || $customer->otp !== $request->otp) {
+                    return response()->json(['status' => 'error', 'message' => 'Invalid OTP'], 400);
+                }
+                if (!$customer->otp_expires_at || $customer->otp_expires_at->isPast()) {
+                    return response()->json(['status' => 'error', 'message' => 'OTP has expired'], 400);
+                }
+
+                // Clear OTP after successful verification
+                $customer->otp = null;
+                $customer->otp_expires_at = null;
+            } else {
+                return response()->json(['status' => 'error', 'message' => 'Please provide password or OTP'], 400);
             }
-        } elseif ($request->filled('otp')) {
-            // Verify OTP logic
-            if (!$customer->otp || $customer->otp !== $request->otp) {
-                return response()->json(['status' => 'error', 'message' => 'Invalid OTP'], 400);
+        } else {
+            // First-time or reset OTP logic
+            if (!$request->filled('otp') || !$customer->otp || $customer->otp !== $request->otp) {
+                return response()->json(['status' => 'error', 'message' => 'Invalid or missing OTP'], 400);
             }
             if (!$customer->otp_expires_at || $customer->otp_expires_at->isPast()) {
                 return response()->json(['status' => 'error', 'message' => 'OTP has expired'], 400);
             }
-            
+
             // Clear OTP after successful verification
             $customer->otp = null;
             $customer->otp_expires_at = null;
-        } else {
-            return response()->json(['status' => 'error', 'message' => 'Please provide password or OTP'], 400);
-        }
-    } else {
-        // First-time or reset OTP logic
-        if (!$request->filled('otp') || !$customer->otp || $customer->otp !== $request->otp) {
-             return response()->json(['status' => 'error', 'message' => 'Invalid or missing OTP'], 400);
-        }
-        if (!$customer->otp_expires_at || $customer->otp_expires_at->isPast()) {
-            return response()->json(['status' => 'error', 'message' => 'OTP has expired'], 400);
         }
 
-        // Clear OTP after successful verification
-        $customer->otp = null;
-        $customer->otp_expires_at = null;
+        // --- End existing verification logic ---
+
+        // SUCCESSFUL LOGIN: Update FCM Token and generate Sanctum Token
+        if ($request->has('fcm_token')) {
+            $customer->fcm_token = $request->fcm_token;
+            $customer->save();
+        }
+
+        $token = $this->issueSingleDeviceToken($customer);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Login successful',
+            'token' => $token,
+            'customer' => $this->formatAuthCustomer($customer),
+            'permissions' => $customer->getPermissionsArray(),
+        ]);
     }
-
-    // --- End existing verification logic ---
-
-    // SUCCESSFUL LOGIN: Update FCM Token and generate Sanctum Token
-    if ($request->has('fcm_token')) {
-        $customer->fcm_token = $request->fcm_token;
-        $customer->save();
-    }
-
-    $token = $this->issueSingleDeviceToken($customer);
-
-    return response()->json([
-        'status' => 'success',
-        'message' => 'Login successful',
-        'token' => $token,
-        'customer' => $this->formatAuthCustomer($customer),
-        'permissions' => $customer->getPermissionsArray(),
-    ]);
-}
 
     /**
      * Handle login with password
@@ -281,13 +281,13 @@ class AuthController extends Controller
 
             // Clean the mobile number to remove any spaces, dashes, etc.
             $mobile = preg_replace('/[^0-9]/', '', $request->mobile);
-            
+
             // Find customer by mobile number - check for exact match or with country code
-            $customer = Customer::where(function($query) use ($mobile) {
+            $customer = Customer::where(function ($query) use ($mobile) {
                 $query->where('mobile', $mobile)
-                      ->orWhere('mobile', '91' . $mobile)
-                      ->orWhere('mobile', '+91' . $mobile);
-                
+                    ->orWhere('mobile', '91' . $mobile)
+                    ->orWhere('mobile', '+91' . $mobile);
+
                 // Only check last 10 digits if mobile has more than 10 digits
                 if (strlen($mobile) > 10) {
                     $query->orWhere('mobile', substr($mobile, -10));
@@ -296,17 +296,17 @@ class AuthController extends Controller
                     $query->orWhere('mobile', '91' . $mobile);
                 }
             })->first();
-                
+
             if (!$customer) {
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Mobile number not found in our records. Please check the number and try again.',
                 ], 422);
             }
-            
+
             // Initialize WhatsApp OTP service
             $whatsappOTPService = new WhatsAppOTPService();
-            
+
             // Generate a random 6-digit OTP
             $otp = $whatsappOTPService->generateOTP();
             $customer->otp = $otp;
@@ -315,7 +315,7 @@ class AuthController extends Controller
 
             // Send OTP via WhatsApp using MSG91
             $result = $whatsappOTPService->sendOTP($request->mobile, $otp);
-            
+
             if ($result['success']) {
                 return response()->json([
                     'status' => 'success',
@@ -367,14 +367,14 @@ class AuthController extends Controller
                 'message' => 'No OTP found. Please request a new OTP first.'
             ], 400);
         }
-        
+
         if ($customer->otp !== $request->otp) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Invalid OTP. Please check the OTP and try again.'
             ], 400);
         }
-        
+
         if (!$customer->otp_expires_at || $customer->otp_expires_at->isPast()) {
             return response()->json([
                 'status' => 'error',

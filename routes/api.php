@@ -66,7 +66,7 @@ Route::prefix('admin')->group(function () {
 
         // QR Codes
         Route::apiResource('qr-codes', \App\Http\Controllers\Api\Admin\QrCodeController::class);
-        
+
         // Test Notifications
         Route::post('/test-notifications/send-to-all', [\App\Http\Controllers\Api\Admin\TestNotificationController::class, 'sendTestNotificationToAllCustomers']);
     });
@@ -85,9 +85,9 @@ Route::prefix('customer')->group(function () {
     // Protected Routes
     Route::middleware(['auth:sanctum'])->group(function () {
         // Customer Profile
-       Route::get('/profile', [CustomerApiController::class, 'profile']);
+        Route::get('/profile', [CustomerApiController::class, 'profile']);
         Route::post('/profile', [CustomerApiController::class, 'updateProfile']);
-         Route::post('/delete-account', [CustomerApiController::class, 'deleteProfile']);
+        Route::post('/delete-account', [CustomerApiController::class, 'deleteProfile']);
 
         // Customer Plans
         Route::get('/plans', [CustomerApiController::class, 'plans']);
@@ -132,10 +132,10 @@ Route::prefix('customer')->group(function () {
         Route::get('/support', [CustomerApiController::class, 'support']);
         Route::get('/support/categories', [CustomerApiController::class, 'supportCategories']);
 
-        
+
         //Dashboard Counts
         Route::get('/dashboard-counters', [CustomerApiController::class, 'dashboardCounters']);
-        
+
         Route::get('/social-links', [CustomerApiController::class, 'getSocialLinks']);
         // QR Code
         Route::get('/qr-code', [CustomerApiController::class, 'qrCode']);
@@ -189,13 +189,13 @@ Route::prefix('customer')->group(function () {
         Route::get('/business-names/categories', [CustomerApiController::class, 'getBusinessCategories']);
         Route::get('/business-names', [CustomerApiController::class, 'getBusinessNames']);
         Route::post('/send-broadcast', [NotificationApiController::class, 'broadcastNotification']);
-        
+
         // Matrimony API
         Route::get('/customers-matrimony', [CustomerApiController::class, 'getCustomersWithMatrimony']);
-        
+
         // Helpline
         Route::get('/helpline', [CustomerApiController::class, 'helpline']);
-        
+
         // Logout
         Route::post('/logout', [CustomerAuthController::class, 'logout']);
     });
