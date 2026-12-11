@@ -117,6 +117,33 @@ class Customer extends Authenticatable
         return $this->isFamilyViewer();
     }
 
+    public static function resolveMediaUrl(?string $path): ?string
+    {
+        if (empty($path)) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        if (str_starts_with($path, 'uploads/')) {
+            return asset($path);
+        }
+
+        return asset('storage/' . ltrim($path, '/'));
+    }
+
+    public function getImageUrlAttribute(): ?string
+    {
+        return self::resolveMediaUrl($this->image);
+    }
+
+    public function getBackgroundImageUrlAttribute(): ?string
+    {
+        return self::resolveMediaUrl($this->background_image);
+    }
+
     public function effectiveCustomerId(): int
     {
         return ($this->isFamilyViewer() && $this->parent_customer_id)

@@ -294,4 +294,36 @@ class CustomerApiEventRegistrationAndWifeLoginTest extends TestCase
             ->assertOk()
             ->assertJsonPath('counters.open_event_programmes_count', 1);
     }
+
+    public function test_admin_customer_index_and_edit_render_both_api_uploads_and_admin_storage_images(): void
+    {
+        [$admin, $primary] = $this->createPrimaryAndWife();
+
+        $primary->update([
+            'image' => 'uploads/customers/api-avatar.jpg',
+            'background_image' => 'uploads/customer_backgrounds/api-bg.jpg',
+        ]);
+
+        $adminUploaded = Customer::create([
+            'admin_id' => $admin->id,
+            'role' => 'primary',
+            'name' => 'Admin Uploaded Member',
+            'mobile' => '9876543299',
+            'image' => 'customer_images/admin-avatar.jpg',
+            'status' => 'active',
+        ]);
+
+        $indexResp = $this->actingAs($admin, 'admin')->get(route('admin.customer.index'));
+        $indexResp->assertOk()
+            ->assertSee('uploads/customers/api-avatar.jpg')
+            ->assertDontSee('storage/uploads/customers/api-avatar.jpg')
+            ->assertSee('storage/customer_images/admin-avatar.jpg');
+
+        $editResp = $this->actingAs($admin, 'admin')->get(route('admin.customer.edit', $primary->id));
+        $editResp->assertOk()
+            ->assertSee('uploads/customers/api-avatar.jpg')
+            ->assertDontSee('storage/uploads/customers/api-avatar.jpg')
+            ->assertSee('uploads/customer_backgrounds/api-bg.jpg')
+            ->assertDontSee('storage/uploads/customer_backgrounds/api-bg.jpg');
+    }
 }

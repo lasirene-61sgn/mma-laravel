@@ -87,7 +87,7 @@
                     
                     @if($customer->image)
                         <div class="mb-4">
-                            <img src="{{ asset('storage/' . $customer->image) }}" alt="Customer Image" class="w-48 h-auto object-cover rounded-lg border border-gray-200 shadow-sm">
+                            <img src="{{ $customer->image_url }}" alt="Customer Image" class="w-48 h-auto object-cover rounded-lg border border-gray-200 shadow-sm">
                         </div>
                     @endif
                     

@@ -8,7 +8,7 @@
         <h2 class="text-2xl font-bold text-gray-800">My Profile</h2>
         @if($customer->image)
             <div>
-                <img src="{{ asset('storage/' . $customer->image) }}" alt="Profile Image" class="rounded-full w-16 h-16 object-cover">
+                <img src="{{ $customer->image_url }}" alt="Profile Image" class="rounded-full w-16 h-16 object-cover">
             </div>
         @endif
         <div class="flex space-x-2">

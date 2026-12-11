@@ -102,7 +102,7 @@
                         name="image">
                     @if($customer->image)
                     <div class="mt-2">
-                        <img src="{{ asset('storage/' . $customer->image) }}" alt="Customer Image" class="w-24 h-24 object-cover rounded-md border border-gray-200">
+                        <img src="{{ $customer->image_url }}" alt="Customer Image" class="w-24 h-24 object-cover rounded-md border border-gray-200">
                     </div>
                     @endif
                     @error('image')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
@@ -518,7 +518,7 @@
             name="background_image">
         @if($customer->background_image)
         <div class="mt-2">
-            <img src="{{ asset('storage/' . $customer->background_image) }}" alt="Customer background_image" class="w-24 h-24 object-cover rounded-md border border-gray-200">
+            <img src="{{ $customer->background_image_url }}" alt="Customer background_image" class="w-24 h-24 object-cover rounded-md border border-gray-200">
         </div>
         @endif
         @error('background_image')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
