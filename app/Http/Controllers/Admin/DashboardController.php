@@ -7,10 +7,12 @@ use App\Models\Banner;
 use App\Models\CommitteePerson;
 use App\Models\Customer;
 use App\Models\Event;
+use App\Models\EventProgramme;
 use App\Models\GalleryItem;
 use App\Models\News;
 use App\Models\Notice;
 use App\Models\Poll;
+use App\Models\Staff;
 use App\Models\Support;
 use App\Models\Village;
 use App\Support\AdminPanel;
@@ -47,6 +49,8 @@ class DashboardController extends Controller
         $bannersCount = 0;
         $noticesCount = 0;
         $eventsCount = 0;
+        $staffCount = 0;
+        $eventRegisterCount = 0;
         $newsCount = 0;
         $pollsCount = 0;
         $recentCustomers = collect();
@@ -60,6 +64,8 @@ class DashboardController extends Controller
             $bannersCount = Banner::where('admin_id', $adminId)->count();
             $noticesCount = Notice::where('admin_id', $adminId)->count();
             $eventsCount = Event::where('admin_id', $adminId)->count();
+            $staffCount = Staff::where('admin_id', $adminId)->count();
+            $eventRegisterCount = EventProgramme::where('admin_id', $adminId)->count();
             $newsCount = News::where('admin_id', $adminId)->count();
             $pollsCount = Poll::where('admin_id', $adminId)->count();
 
@@ -78,7 +84,9 @@ class DashboardController extends Controller
             'bannersCount',
             'noticesCount',
             'eventsCount',
+            'eventRegisterCount',
             'newsCount',
+            'staffCount',
             'pollsCount',
             'recentCustomers',
             'isStaff',

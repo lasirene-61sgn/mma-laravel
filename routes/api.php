@@ -17,7 +17,6 @@ use App\Http\Controllers\Api\Admin\NewsController;
 use App\Http\Controllers\Api\Admin\NoticeController;
 use App\Http\Controllers\Api\Customer\AuthController as CustomerAuthController;
 use App\Http\Controllers\Api\Customer\CustomerController as CustomerApiController;
-use App\Http\Controllers\Api\Customer\EventProgrammeController as CustomerEventProgrammeApiController;
 use App\Http\Controllers\Api\Customer\EventRSVPController;
 
 // Admin API Routes
@@ -120,10 +119,11 @@ Route::prefix('customer')->group(function () {
         Route::get('/event/{eventId}/response', [CustomerApiController::class, 'getEventResponse']);
 
         // Event Registration (Programmes)
-        Route::get('/event-programmes', [CustomerEventProgrammeApiController::class, 'index']);
-        Route::get('/event-programmes/{id}', [CustomerEventProgrammeApiController::class, 'show']);
-        Route::post('/event-programmes/{id}/register', [CustomerEventProgrammeApiController::class, 'register']);
-        Route::post('/event-programmes/{id}/cancel', [CustomerEventProgrammeApiController::class, 'cancel']);
+        Route::get('/event-programmes', [CustomerApiController::class, 'eventProgrammes']);
+        Route::get('/event-programmes/{id}', [CustomerApiController::class, 'showEventProgramme']);
+        Route::post('/event-programmes/{id}/register', [CustomerApiController::class, 'registerEventProgramme']);
+        Route::post('/event-programmes/{id}/respond', [CustomerApiController::class, 'registerEventProgramme']);
+        Route::post('/event-programmes/{id}/cancel', [CustomerApiController::class, 'cancelEventProgramme']);
 
         // News
         Route::get('/news', [CustomerApiController::class, 'news']);

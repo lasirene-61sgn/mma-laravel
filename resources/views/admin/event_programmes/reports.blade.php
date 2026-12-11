@@ -59,6 +59,10 @@
                 <div>Jain Meals: <strong class="text-purple-700">{{ $summary['jain_meals_required'] }}</strong></div>
                 <div>Regular Meals: <strong class="text-blue-700">{{ $summary['regular_meals_required'] }}</strong></div>
                 <div>Pre-Sunset Meals: <strong class="text-orange-600">{{ $summary['pre_sunset_meals_required'] }}</strong></div>
+                @if($eventProgramme->has_breakfast)<div>Breakfast: <strong>{{ $summary['breakfast_meals_required'] }}</strong></div>@endif
+                @if($eventProgramme->has_lunch)<div>Lunch: <strong>{{ $summary['lunch_meals_required'] }}</strong></div>@endif
+                @if($eventProgramme->has_snacks)<div>Snacks: <strong>{{ $summary['snacks_meals_required'] }}</strong></div>@endif
+                @if($eventProgramme->has_dinner)<div>Dinner: <strong>{{ $summary['dinner_meals_required'] }}</strong></div>@endif
             </div>
         </div>
 
@@ -76,7 +80,7 @@
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm mb-8 overflow-hidden">
         <div class="px-5 py-4 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
             <div>
-                <h3 class="text-lg font-semibold text-amber-900">Members with Pending Payments ({{ $pendingPaymentRegistrations->count() }})</h3>
+                <h3 class="text-lg font-semibold text-amber-900">Members with Pending Payments ({{ $pendingPaymentRegistrations->total() }})</h3>
                 <p class="text-xs text-amber-700">Includes unpaid, screenshot-submitted (awaiting verification), and rejected payments.</p>
             </div>
         </div>
@@ -127,12 +131,17 @@
                 </tbody>
             </table>
         </div>
+        @if($pendingPaymentRegistrations->hasPages())
+            <div class="px-4 py-3 border-t border-gray-200 print:hidden">
+                {{ $pendingPaymentRegistrations->links() }}
+            </div>
+        @endif
     </div>
 
     {{-- Section: Full Participating Families Breakdown --}}
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
         <div class="px-5 py-4 bg-gray-50 border-b border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-800">All Participating Families ({{ $confirmedRegistrations->count() }})</h3>
+            <h3 class="text-lg font-semibold text-gray-800">All Participating Families ({{ $confirmedRegistrations->total() }})</h3>
         </div>
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-gray-200 text-sm">
@@ -146,6 +155,10 @@
                         <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Jain</th>
                         <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Regular</th>
                         <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Pre-Sunset</th>
+                        @if($eventProgramme->has_breakfast)<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Breakfast</th>@endif
+                        @if($eventProgramme->has_lunch)<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Lunch</th>@endif
+                        @if($eventProgramme->has_snacks)<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Snacks</th>@endif
+                        @if($eventProgramme->has_dinner)<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Dinner</th>@endif
                         <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">MMLP Trans.</th>
                         <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Own Trans.</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Payment</th>
@@ -154,7 +167,7 @@
                 <tbody class="divide-y divide-gray-200">
                     @forelse($confirmedRegistrations as $index => $reg)
                         <tr>
-                            <td class="px-4 py-3 text-gray-500">{{ $index + 1 }}</td>
+                            <td class="px-4 py-3 text-gray-500">{{ ($confirmedRegistrations->firstItem() ?? 1) + $index }}</td>
                             <td class="px-4 py-3 font-medium text-gray-900">{{ $reg->customer->name ?? 'N/A' }}</td>
                             <td class="px-4 py-3 text-gray-600">{{ $reg->customer->mobile ?? '' }}</td>
                             <td class="px-4 py-3 text-center">{{ $reg->adults_count }}</td>
@@ -162,6 +175,10 @@
                             <td class="px-4 py-3 text-center font-semibold text-purple-700">{{ $reg->jain_meals_count }}</td>
                             <td class="px-4 py-3 text-center font-semibold text-blue-700">{{ $reg->regular_meals_count }}</td>
                             <td class="px-4 py-3 text-center font-semibold text-orange-600">{{ $reg->pre_sunset_meals_count }}</td>
+                            @if($eventProgramme->has_breakfast)<td class="px-4 py-3 text-center">{{ $reg->breakfast_count }}</td>@endif
+                            @if($eventProgramme->has_lunch)<td class="px-4 py-3 text-center">{{ $reg->lunch_count }}</td>@endif
+                            @if($eventProgramme->has_snacks)<td class="px-4 py-3 text-center">{{ $reg->snacks_count }}</td>@endif
+                            @if($eventProgramme->has_dinner)<td class="px-4 py-3 text-center">{{ $reg->dinner_count }}</td>@endif
                             <td class="px-4 py-3 text-center font-semibold text-teal-700">{{ $reg->mmlp_transport_count }}</td>
                             <td class="px-4 py-3 text-center">{{ $reg->own_transport_count }}</td>
                             <td class="px-4 py-3 text-xs">{{ ucfirst(str_replace('_', ' ', $reg->payment_status)) }}</td>
@@ -174,6 +191,11 @@
                 </tbody>
             </table>
         </div>
+        @if($confirmedRegistrations->hasPages())
+            <div class="px-4 py-3 border-t border-gray-200 print:hidden">
+                {{ $confirmedRegistrations->links() }}
+            </div>
+        @endif
     </div>
 </div>
 @endsection

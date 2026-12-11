@@ -95,6 +95,42 @@
                 </div>
             @endif
 
+            @if($eventProgramme->has_breakfast)
+                <div>
+                    <label for="breakfast_count" class="block text-sm font-medium text-gray-700 mb-1">Breakfast Attending Count</label>
+                    <input type="number" id="breakfast_count" name="breakfast_count" min="0" :max="total"
+                           value="{{ (int) old('breakfast_count', $registration->breakfast_count) }}"
+                           class="w-full px-3.5 py-2 border border-gray-300 rounded-lg">
+                </div>
+            @endif
+
+            @if($eventProgramme->has_lunch)
+                <div>
+                    <label for="lunch_count" class="block text-sm font-medium text-gray-700 mb-1">Lunch Attending Count</label>
+                    <input type="number" id="lunch_count" name="lunch_count" min="0" :max="total"
+                           value="{{ (int) old('lunch_count', $registration->lunch_count) }}"
+                           class="w-full px-3.5 py-2 border border-gray-300 rounded-lg">
+                </div>
+            @endif
+
+            @if($eventProgramme->has_snacks)
+                <div>
+                    <label for="snacks_count" class="block text-sm font-medium text-gray-700 mb-1">Snacks Attending Count</label>
+                    <input type="number" id="snacks_count" name="snacks_count" min="0" :max="total"
+                           value="{{ (int) old('snacks_count', $registration->snacks_count) }}"
+                           class="w-full px-3.5 py-2 border border-gray-300 rounded-lg">
+                </div>
+            @endif
+
+            @if($eventProgramme->has_dinner)
+                <div>
+                    <label for="dinner_count" class="block text-sm font-medium text-gray-700 mb-1">Dinner Attending Count</label>
+                    <input type="number" id="dinner_count" name="dinner_count" min="0" :max="total"
+                           value="{{ (int) old('dinner_count', $registration->dinner_count) }}"
+                           class="w-full px-3.5 py-2 border border-gray-300 rounded-lg">
+                </div>
+            @endif
+
             <div>
                 <label for="transport_preference" class="block text-sm font-medium text-gray-700 mb-1">Transport Preference</label>
                 <select id="transport_preference" name="transport_preference" x-model="transport"

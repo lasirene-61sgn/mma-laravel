@@ -45,13 +45,15 @@ class EventProgrammeController extends Controller
             ->where('programme_date', '>=', $today)
             ->withCount(['confirmedRegistrations'])
             ->orderBy('programme_date', 'asc')
-            ->paginate(10, ['*'], 'upcoming_page');
+            ->paginate(10, ['*'], 'upcoming_page')
+            ->withQueryString();
 
         $pastProgrammes = EventProgramme::where('admin_id', $adminId)
             ->where('programme_date', '<', $today)
             ->withCount(['confirmedRegistrations'])
             ->orderBy('programme_date', 'desc')
-            ->paginate(10, ['*'], 'past_page');
+            ->paginate(10, ['*'], 'past_page')
+            ->withQueryString();
 
         return view('admin.event_programmes.index', compact('upcomingProgrammes', 'pastProgrammes'));
     }
@@ -208,6 +210,10 @@ class EventProgrammeController extends Controller
             'children_count' => 'required|integer|min:0',
             'jain_meals_count' => 'nullable|integer|min:0',
             'pre_sunset_meals_count' => 'nullable|integer|min:0',
+            'breakfast_count' => 'nullable|integer|min:0',
+            'lunch_count' => 'nullable|integer|min:0',
+            'dinner_count' => 'nullable|integer|min:0',
+            'snacks_count' => 'nullable|integer|min:0',
             'transport_preference' => 'required|in:mmlp,self',
             'mmlp_transport_count' => 'nullable|integer|min:0',
             'payment_status' => 'nullable|in:not_required,pending,submitted,paid,rejected',
@@ -260,6 +266,10 @@ class EventProgrammeController extends Controller
             'children_count' => 'required|integer|min:0',
             'jain_meals_count' => 'nullable|integer|min:0',
             'pre_sunset_meals_count' => 'nullable|integer|min:0',
+            'breakfast_count' => 'nullable|integer|min:0',
+            'lunch_count' => 'nullable|integer|min:0',
+            'dinner_count' => 'nullable|integer|min:0',
+            'snacks_count' => 'nullable|integer|min:0',
             'transport_preference' => 'required|in:mmlp,self',
             'mmlp_transport_count' => 'nullable|integer|min:0',
             'payment_status' => 'nullable|in:not_required,pending,submitted,paid,rejected',
@@ -318,11 +328,16 @@ class EventProgrammeController extends Controller
             ->where('status', 'confirmed')
             ->with('customer')
             ->orderBy('created_at', 'asc')
-            ->get();
+            ->paginate(20, ['*'], 'confirmed_page')
+            ->withQueryString();
 
-        $pendingPaymentRegistrations = $confirmedRegistrations
-            ->filter(fn (EventProgrammeRegistration $reg) => $reg->isPendingPayment())
-            ->values();
+        $pendingPaymentRegistrations = EventProgrammeRegistration::where('event_programme_id', $eventProgramme->id)
+            ->where('status', 'confirmed')
+            ->whereIn('payment_status', ['pending', 'submitted', 'rejected'])
+            ->with('customer')
+            ->orderBy('created_at', 'asc')
+            ->paginate(20, ['*'], 'pending_page')
+            ->withQueryString();
 
         return view('admin.event_programmes.reports', compact(
             'eventProgramme',
@@ -361,6 +376,10 @@ class EventProgrammeController extends Controller
                 'Jain Meals',
                 'Regular Meals',
                 'Pre-Sunset Meals',
+                'Breakfast',
+                'Lunch',
+                'Snacks',
+                'Dinner',
                 'Transport Preference',
                 'MMLP Transport Count',
                 'Own Transport Count',
@@ -381,6 +400,10 @@ class EventProgrammeController extends Controller
                     $reg->jain_meals_count,
                     $reg->regular_meals_count,
                     $reg->pre_sunset_meals_count,
+                    $reg->breakfast_count,
+                    $reg->lunch_count,
+                    $reg->snacks_count,
+                    $reg->dinner_count,
                     strtoupper($reg->transport_preference),
                     $reg->mmlp_transport_count,
                     $reg->own_transport_count,

@@ -23,6 +23,9 @@ use App\Models\Helpline;
 use App\Models\Link;
 use App\Models\SupportCategory;
 use App\Models\QrCode;
+use App\Models\EventProgramme;
+use App\Models\EventProgrammeRegistration;
+use App\Services\EventProgrammeRegistrationService;
 use App\Services\RealTimeNotificationService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -257,6 +260,12 @@ class CustomerController extends Controller
                             $notificationItem['data'] = $banner;
                         }
                         break;
+                    case 'event_programme':
+                        $eventProgramme = EventProgramme::find($dbNotification->related_id);
+                        if ($eventProgramme) {
+                            $notificationItem['data'] = $eventProgramme;
+                        }
+                        break;
                     case 'customer':
                         $customerData = \App\Models\Customer::find($dbNotification->related_id);
                         if ($customerData) {
@@ -401,10 +410,13 @@ class CustomerController extends Controller
     public function plans(Request $request)
     {
         $customer = Auth::guard('sanctum')->user();
-        $plans = $customer->customerPlans()->with('customer')->get();
+        $plans = CustomerPlan::with('customer')
+            ->where('customer_id', $customer->effectiveCustomerId())
+            ->get();
 
         return response()->json([
             'status' => 'success',
+            'is_read_only' => $customer->isFamilyViewer(),
             'data' => $plans
         ]);
     }
@@ -651,13 +663,13 @@ class CustomerController extends Controller
             return response()->json([
                 'status' => 'success',
                 'data' => [
-                    'whatsapp_link'  => null,
-                    'facebook_link'  => null,
-                    'email_link'     => null,
-                    'twitter_link'   => null,
+                    'whatsapp_link' => null,
+                    'facebook_link' => null,
+                    'email_link' => null,
+                    'twitter_link' => null,
                     'instagram_link' => null,
-                    'linkedin_link'  => null,
-                    'youtube_link'   => null,
+                    'linkedin_link' => null,
+                    'youtube_link' => null,
                 ]
             ]);
         }
@@ -668,13 +680,13 @@ class CustomerController extends Controller
             'data' => [
                 // 'id'             => $links->id,
                 // 'admin_id'       => $links->admin_id,
-                'whatsapp_link'  => $links->whatsapp_link,
-                'facebook_link'  => $links->facebook_link,
-                'email_link'     => $links->email_link,
-                'twitter_link'   => $links->twitter_link,
+                'whatsapp_link' => $links->whatsapp_link,
+                'facebook_link' => $links->facebook_link,
+                'email_link' => $links->email_link,
+                'twitter_link' => $links->twitter_link,
                 'instagram_link' => $links->instagram_link,
-                'linkedin_link'  => $links->linkedin_link,
-                'youtube_link'   => $links->youtube_link,
+                'linkedin_link' => $links->linkedin_link,
+                'youtube_link' => $links->youtube_link,
             ]
         ]);
     }
@@ -830,9 +842,11 @@ class CustomerController extends Controller
         // Get event items from same admin with RSVP status (linked to primary member for Family Viewers)
         $events = Event::where('admin_id', $customer->admin_id)
             ->where('status', 'active')
-            ->with(['rsvps' => function ($query) use ($effectiveCustomerId) {
-                $query->where('customer_id', $effectiveCustomerId);
-            }])
+            ->with([
+                'rsvps' => function ($query) use ($effectiveCustomerId) {
+                    $query->where('customer_id', $effectiveCustomerId);
+                }
+            ])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -1022,11 +1036,13 @@ class CustomerController extends Controller
 
             $category = SupportCategory::where('admin_id', $customer->admin_id)
                 ->where('name', $categoryName)
-                ->with(['supports' => function ($query) {
+                ->with([
+                    'supports' => function ($query) {
 
-                    $query->where('status', 'active')
-                        ->orderBy('created_at', 'desc');
-                }])
+                        $query->where('status', 'active')
+                            ->orderBy('created_at', 'desc');
+                    }
+                ])
                 ->first();
 
             if (!$category) {
@@ -1041,13 +1057,13 @@ class CustomerController extends Controller
 
                 return [
 
-                    'category_id'   => $category->id,
+                    'category_id' => $category->id,
                     'category_name' => $category->name,
 
-                    'support_id'    => $support->id,
-                    'name'          => $support->name,
-                    'phone'         => $support->phone,
-                    'status'        => $support->status,
+                    'support_id' => $support->id,
+                    'name' => $support->name,
+                    'phone' => $support->phone,
+                    'status' => $support->status,
 
                     // Full APP_URL for image
                     'image' => !empty($support->image)
@@ -1059,27 +1075,29 @@ class CustomerController extends Controller
                         ? asset('storage/' . $support->image)
                         : null,
 
-                    'created_at'    => $support->created_at,
+                    'created_at' => $support->created_at,
                 ];
             });
 
             return response()->json([
                 'status' => 'success',
-                'data'   => $data
+                'data' => $data
             ]);
         }
 
         // Default category list
         $categories = SupportCategory::where('admin_id', $customer->admin_id)
-            ->withCount(['supports' => function ($query) {
+            ->withCount([
+                'supports' => function ($query) {
 
-                $query->where('status', 'active');
-            }])
+                    $query->where('status', 'active');
+                }
+            ])
             ->get()
             ->map(function ($category) {
 
                 return [
-                    'id'            => $category->id,
+                    'id' => $category->id,
                     'category_name' => $category->name,
                     'support_count' => $category->supports_count,
                 ];
@@ -1087,12 +1105,11 @@ class CustomerController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $categories
+            'data' => $categories
         ]);
     }
 
     public function committee(Request $request)
-
     {
 
         $customer = Auth::guard('sanctum')->user();
@@ -1160,15 +1177,16 @@ class CustomerController extends Controller
     {
         $customer = Auth::guard('sanctum')->user();
 
-        // Get customer plan items for the specific customer
+        // Get customer plan items for the effective primary customer
         $customerPlans = CustomerPlan::with('customer')
-            ->where('customer_id', $customer->id)
+            ->where('customer_id', $customer->effectiveCustomerId())
             ->where('status', 'active')
             ->orderBy('created_at', 'desc')
             ->paginate(6); // Show 6 plans per page
 
         return response()->json([
             'status' => 'success',
+            'is_read_only' => $customer->isFamilyViewer(),
             'data' => $customerPlans
         ]);
     }
@@ -1307,10 +1325,10 @@ class CustomerController extends Controller
     {
         $customer = Auth::guard('sanctum')->user();
 
-        // Get the specific customer plan item for the customer
+        // Get the specific customer plan item for the effective primary customer
         $customerPlan = CustomerPlan::with('customer')
             ->where('id', $id)
-            ->where('customer_id', $customer->id)
+            ->where('customer_id', $customer->effectiveCustomerId())
             ->where('status', 'active')
             ->first();
 
@@ -1324,6 +1342,7 @@ class CustomerController extends Controller
 
         return response()->json([
             'status' => 'success',
+            'is_read_only' => $customer->isFamilyViewer(),
             'data' => $customerPlan
         ]);
     }
@@ -1353,6 +1372,7 @@ class CustomerController extends Controller
 
         return response()->json([
             'status' => 'success',
+            'is_read_only' => $customer->isFamilyViewer(),
             'data' => $formattedMembers
         ]);
     }
@@ -1389,6 +1409,7 @@ class CustomerController extends Controller
 
         return response()->json([
             'status' => 'success',
+            'is_read_only' => $customer->isFamilyViewer(),
             'data' => $responseData
         ]);
     }
@@ -1575,28 +1596,39 @@ class CustomerController extends Controller
     public function listPolls(Request $request)
     {
         $customer = Auth::guard('sanctum')->user();
+        $effectiveCustomerId = $customer->effectiveCustomerId();
 
         // Get polls from the same admin
         $polls = Poll::where('admin_id', $customer->admin_id)
             ->where('active', true)
-            ->with(['responses' => function ($query) use ($customer) {
-                $query->where('customer_id', $customer->id);
-            }])
-            ->withCount(['responses as yes_count' => function ($query) {
-                $query->where('response', 'yes');
-            }])
-            ->withCount(['responses as no_count' => function ($query) {
-                $query->where('response', 'no');
-            }])
-            ->withCount(['responses as maybe_count' => function ($query) {
-                $query->where('response', 'maybe');
-            }])
+            ->with([
+                'responses' => function ($query) use ($effectiveCustomerId) {
+                    $query->where('customer_id', $effectiveCustomerId);
+                }
+            ])
+            ->withCount([
+                'responses as yes_count' => function ($query) {
+                    $query->where('response', 'yes');
+                }
+            ])
+            ->withCount([
+                'responses as no_count' => function ($query) {
+                    $query->where('response', 'no');
+                }
+            ])
+            ->withCount([
+                'responses as maybe_count' => function ($query) {
+                    $query->where('response', 'maybe');
+                }
+            ])
             ->withCount('responses as total_responses')
             ->latest()
             ->get();
 
         return response()->json([
             'status' => 'success',
+            'is_read_only' => $customer->isFamilyViewer(),
+            'can_vote' => !$customer->isFamilyViewer(),
             'data' => $polls
         ]);
     }
@@ -1903,6 +1935,11 @@ class CustomerController extends Controller
                 $q->where('user_id', $customer->id);
             })->count();
 
+        $openEventProgrammesCount = EventProgramme::where('admin_id', $customer->admin_id)
+            ->where('status', 'active')
+            ->whereDate('last_confirmation_date', '>=', Carbon::today())
+            ->count();
+
         return response()->json([
             'status' => 'success',
             'counters' => [
@@ -1911,6 +1948,7 @@ class CustomerController extends Controller
                 'new_news_count' => $newsCount,
                 'new_committee_count' => $committeeCount,
                 'new_customer_count' => $customerCount,
+                'open_event_programmes_count' => $openEventProgrammesCount,
             ]
         ]);
     }
@@ -2200,6 +2238,342 @@ class CustomerController extends Controller
     }
 
     /**
+     * List active event registration programmes for the authenticated customer's admin.
+     */
+    public function eventProgrammes(Request $request)
+    {
+        $customer = Auth::guard('sanctum')->user();
+
+        if (!$customer || !$customer->admin_id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid customer data.',
+            ], 400);
+        }
+
+        $effectiveCustomerId = $customer->effectiveCustomerId();
+        $isViewer = $customer->isFamilyViewer();
+        $today = Carbon::today()->format('Y-m-d');
+        $perPage = min(50, max(1, (int) $request->input('per_page', 10)));
+
+        $upcomingPaginator = EventProgramme::where('admin_id', $customer->admin_id)
+            ->where('status', 'active')
+            ->whereDate('programme_date', '>=', $today)
+            ->with([
+                'registrations' => function ($query) use ($effectiveCustomerId) {
+                    $query->where('customer_id', $effectiveCustomerId);
+                }
+            ])
+            ->orderBy('programme_date', 'asc')
+            ->paginate($perPage, ['*'], 'upcoming_page');
+
+        $pastPaginator = EventProgramme::where('admin_id', $customer->admin_id)
+            ->where('status', 'active')
+            ->whereDate('programme_date', '<', $today)
+            ->with([
+                'registrations' => function ($query) use ($effectiveCustomerId) {
+                    $query->where('customer_id', $effectiveCustomerId);
+                }
+            ])
+            ->orderBy('programme_date', 'desc')
+            ->paginate($perPage, ['*'], 'past_page');
+
+        $upcoming = collect($upcomingPaginator->items())
+            ->map(fn(EventProgramme $p) => $this->formatEventProgramme($p, $isViewer))
+            ->values();
+
+        $past = collect($pastPaginator->items())
+            ->map(fn(EventProgramme $p) => $this->formatEventProgramme($p, $isViewer))
+            ->values();
+
+        return response()->json([
+            'status' => 'success',
+            'is_read_only' => $isViewer,
+            'data' => [
+                'upcoming_programmes' => $upcoming,
+                'past_programmes' => $past,
+                'upcoming_pagination' => [
+                    'current_page' => $upcomingPaginator->currentPage(),
+                    'last_page' => $upcomingPaginator->lastPage(),
+                    'per_page' => $upcomingPaginator->perPage(),
+                    'total' => $upcomingPaginator->total(),
+                ],
+                'past_pagination' => [
+                    'current_page' => $pastPaginator->currentPage(),
+                    'last_page' => $pastPaginator->lastPage(),
+                    'per_page' => $pastPaginator->perPage(),
+                    'total' => $pastPaginator->total(),
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Show a single active event registration programme and the customer's registration.
+     */
+    public function showEventProgramme(Request $request, int $id)
+    {
+        $customer = Auth::guard('sanctum')->user();
+
+        if (!$customer || !$customer->admin_id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid customer data.',
+            ], 400);
+        }
+
+        $effectiveCustomerId = $customer->effectiveCustomerId();
+
+        $programme = EventProgramme::where('id', $id)
+            ->where('admin_id', $customer->admin_id)
+            ->where('status', 'active')
+            ->with([
+                'registrations' => function ($query) use ($effectiveCustomerId) {
+                    $query->where('customer_id', $effectiveCustomerId);
+                }
+            ])
+            ->first();
+
+        if (!$programme) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Event programme not found or access denied.',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'is_read_only' => $customer->isFamilyViewer(),
+            'data' => $this->formatEventProgramme($programme, $customer->isFamilyViewer()),
+        ]);
+    }
+
+    /**
+     * Accept (with counts/meals/transport) or reject an event registration programme.
+     */
+    public function registerEventProgramme(Request $request, int $id)
+    {
+        $customer = Auth::guard('sanctum')->user();
+
+        if (!$customer || !$customer->admin_id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid customer data.',
+            ], 400);
+        }
+
+        if ($customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('accept, reject, or modify event registrations');
+        }
+
+        $programme = EventProgramme::where('id', $id)
+            ->where('admin_id', $customer->admin_id)
+            ->where('status', 'active')
+            ->first();
+
+        if (!$programme) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Event programme not found or access denied.',
+            ], 404);
+        }
+
+        if (!$programme->is_registration_open) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Registration and modifications are locked after ' . $programme->last_confirmation_date?->format('Y-m-d') . '. Please contact the coordinator (' . $programme->coordinator_name . ': ' . $programme->coordinator_contact . ').',
+            ], 403);
+        }
+
+        $request->validate([
+            'status' => 'nullable|in:confirmed,accepted,cancelled,rejected,declined',
+        ]);
+
+        $rawStatus = strtolower((string) $request->input('status', 'confirmed'));
+        $isReject = in_array($rawStatus, ['cancelled', 'rejected', 'declined'], true);
+
+        $registrationService = app(EventProgrammeRegistrationService::class);
+
+        if ($isReject) {
+            $validated = $request->validate([
+                'notes' => 'nullable|string|max:1000',
+            ]);
+
+            $registration = $registrationService->saveRegistration(
+                $programme,
+                $customer,
+                [
+                    'status' => 'cancelled',
+                    'adults_count' => 0,
+                    'children_count' => 0,
+                    'jain_meals_count' => 0,
+                    'pre_sunset_meals_count' => 0,
+                    'transport_preference' => 'self',
+                    'notes' => $validated['notes'] ?? null,
+                ],
+                null,
+                false
+            );
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Event registration rejected/cancelled successfully.',
+                'data' => $registration,
+            ]);
+        }
+
+        $validated = $request->validate([
+            'adults_count' => 'required|integer|min:0',
+            'children_count' => 'required|integer|min:0',
+            'jain_meals_count' => 'nullable|integer|min:0',
+            'pre_sunset_meals_count' => 'nullable|integer|min:0',
+            'breakfast_count' => 'nullable|integer|min:0',
+            'lunch_count' => 'nullable|integer|min:0',
+            'dinner_count' => 'nullable|integer|min:0',
+            'snacks_count' => 'nullable|integer|min:0',
+            'transport_preference' => 'nullable|in:mmlp,self',
+            'mmlp_transport_count' => 'nullable|integer|min:0',
+            'payment_reference' => 'nullable|string|max:120',
+            'payment_screenshot' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        $validated['status'] = 'confirmed';
+
+        $registration = $registrationService->saveRegistration(
+            $programme,
+            $customer,
+            $validated,
+            $request->file('payment_screenshot'),
+            false
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Event registration saved successfully.',
+            'data' => $registration,
+        ]);
+    }
+
+    /**
+     * Cancel / reject an event registration programme (before last_confirmation_date).
+     */
+    public function cancelEventProgramme(Request $request, int $id)
+    {
+        $customer = Auth::guard('sanctum')->user();
+
+        if (!$customer || !$customer->admin_id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid customer data.',
+            ], 400);
+        }
+
+        if ($customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('cancel or reject event registrations');
+        }
+
+        $programme = EventProgramme::where('id', $id)
+            ->where('admin_id', $customer->admin_id)
+            ->where('status', 'active')
+            ->first();
+
+        if (!$programme) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Event programme not found or access denied.',
+            ], 404);
+        }
+
+        if (!$programme->is_registration_open) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Modifications are locked after the confirmation deadline. Please contact the coordinator.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        $registration = app(EventProgrammeRegistrationService::class)->saveRegistration(
+            $programme,
+            $customer,
+            [
+                'status' => 'cancelled',
+                'adults_count' => 0,
+                'children_count' => 0,
+                'jain_meals_count' => 0,
+                'pre_sunset_meals_count' => 0,
+                'transport_preference' => 'self',
+                'notes' => $validated['notes'] ?? null,
+            ],
+            null,
+            false
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Event registration cancelled successfully.',
+            'data' => $registration,
+        ]);
+    }
+
+    private function formatEventProgramme(EventProgramme $programme, bool $isViewer = false): array
+    {
+        $myRegistration = $programme->registrations->first();
+
+        return [
+            'id' => $programme->id,
+            'name' => $programme->name,
+            'programme_date' => $programme->programme_date?->format('Y-m-d'),
+            'venue' => $programme->venue,
+            'arrival_at' => $programme->arrival_at?->toIso8601String(),
+            'departure_at' => $programme->departure_at?->toIso8601String(),
+            'schedule' => $programme->schedule,
+            'food_arrangements' => [
+                'breakfast' => (bool) $programme->has_breakfast,
+                'lunch' => (bool) $programme->has_lunch,
+                'dinner' => (bool) $programme->has_dinner,
+                'snacks' => (bool) $programme->has_snacks,
+                'included_meals' => $programme->getIncludedMealsList(),
+                'jain_food_available' => (bool) $programme->jain_food_available,
+                'pre_sunset_meal_available' => (bool) $programme->pre_sunset_meal_available,
+                'pre_sunset_notes' => $programme->pre_sunset_notes,
+                'food_notes' => $programme->food_notes,
+            ],
+            'transport_arrangements' => [
+                'mode' => $programme->transport_mode,
+                'mode_label' => $programme->transport_mode_label,
+                'details' => $programme->transport_details,
+            ],
+            'last_confirmation_date' => $programme->last_confirmation_date?->format('Y-m-d'),
+            'is_registration_open' => $programme->is_registration_open,
+            'is_read_only' => $isViewer,
+            'can_register' => !$isViewer && $programme->is_registration_open,
+            'can_modify' => !$isViewer && $programme->is_registration_open,
+            'can_accept' => !$isViewer && $programme->is_registration_open,
+            'can_reject' => !$isViewer && $programme->is_registration_open,
+            'registration_status' => $myRegistration?->status,
+            'cancellation_policy' => $programme->cancellation_policy,
+            'coordinator' => [
+                'name' => $programme->coordinator_name,
+                'contact' => $programme->coordinator_contact,
+            ],
+            'payment' => [
+                'is_paid' => (bool) $programme->is_paid,
+                'registration_fee' => $programme->registration_fee,
+                'fee_type' => $programme->fee_type,
+                'instructions' => $programme->payment_instructions,
+                'qr_image_url' => $programme->payment_qr_image_url,
+            ],
+            'banner_image_url' => $programme->banner_image_url,
+            'status' => $programme->status,
+            'my_registration' => $myRegistration,
+        ];
+    }
+
+    /**
      * Mark a notification as read (and effectively remove it from the list)
      */
     public function markRead(Request $request, $id)
@@ -2243,16 +2617,16 @@ class CustomerController extends Controller
             'message' => 'All notifications marked as read successfully!'
         ]);
     }
-    
+
     // /**
     //  * Get count of unread notifications
     //  */
     // public function unreadNotificationsCount(Request $request)
     // {
     //     $customer = Auth::guard('sanctum')->user();
-        
+
     //     $count = $customer->notifications()->where('is_read', false)->count();
-        
+
     //     return response()->json([
     //         'status' => 'success',
     //         'data' => ['count' => $count]
@@ -2374,14 +2748,21 @@ class CustomerController extends Controller
                     $q->where('date_of_birth', '<=', $to_dob);
                 }
             })
-            ->with(['familyMembers' => function ($q) use ($gender, $min_age, $max_age, $from_dob, $to_dob) {
-                $q->where('matrimony', true);
-                if ($gender) $q->where('gender', $gender);
-                if ($min_age) $q->where('date_of_birth', '<=', now()->subYears($min_age)->format('Y-m-d'));
-                if ($max_age) $q->where('date_of_birth', '>=', now()->subYears($max_age + 1)->addDay()->format('Y-m-d'));
-                if ($from_dob) $q->where('date_of_birth', '>=', $from_dob);
-                if ($to_dob) $q->where('date_of_birth', '<=', $to_dob);
-            }]);
+            ->with([
+                'familyMembers' => function ($q) use ($gender, $min_age, $max_age, $from_dob, $to_dob) {
+                    $q->where('matrimony', true);
+                    if ($gender)
+                        $q->where('gender', $gender);
+                    if ($min_age)
+                        $q->where('date_of_birth', '<=', now()->subYears($min_age)->format('Y-m-d'));
+                    if ($max_age)
+                        $q->where('date_of_birth', '>=', now()->subYears($max_age + 1)->addDay()->format('Y-m-d'));
+                    if ($from_dob)
+                        $q->where('date_of_birth', '>=', $from_dob);
+                    if ($to_dob)
+                        $q->where('date_of_birth', '<=', $to_dob);
+                }
+            ]);
 
         // Apply global search
         if ($search) {

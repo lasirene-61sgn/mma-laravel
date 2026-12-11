@@ -41,11 +41,35 @@ class EventProgrammeRegistrationService
             ]);
         }
 
-        $preSunsetMeals = $programme->pre_sunset_meal_available ? max(0, (int) ($input['pre_sunset_meals_count'] ?? 0)) : 0;
+        $preSunsetMeals = ($status !== 'cancelled' && $programme->pre_sunset_meal_available)
+            ? max(0, (int) ($input['pre_sunset_meals_count'] ?? 0))
+            : 0;
         if ($preSunsetMeals > $totalMembers) {
             throw ValidationException::withMessages([
                 'pre_sunset_meals_count' => ['Pre-sunset meals count cannot exceed total attending members (' . $totalMembers . ').'],
             ]);
+        }
+
+        $mealCountConfig = [
+            'breakfast_count' => ['enabled' => (bool) $programme->has_breakfast, 'label' => 'Breakfast count'],
+            'lunch_count' => ['enabled' => (bool) $programme->has_lunch, 'label' => 'Lunch count'],
+            'dinner_count' => ['enabled' => (bool) $programme->has_dinner, 'label' => 'Dinner count'],
+            'snacks_count' => ['enabled' => (bool) $programme->has_snacks, 'label' => 'Snacks count'],
+        ];
+
+        $mealCounts = [];
+        foreach ($mealCountConfig as $field => $meta) {
+            $val = ($status !== 'cancelled' && $meta['enabled'])
+                ? max(0, (int) ($input[$field] ?? 0))
+                : 0;
+
+            if ($val > $totalMembers) {
+                throw ValidationException::withMessages([
+                    $field => [$meta['label'] . ' cannot exceed total attending members (' . $totalMembers . ').'],
+                ]);
+            }
+
+            $mealCounts[$field] = $val;
         }
 
         $regularMeals = max(0, $totalMembers - $jainMeals);
@@ -114,6 +138,10 @@ class EventProgrammeRegistrationService
             'jain_meals_count' => $jainMeals,
             'regular_meals_count' => $regularMeals,
             'pre_sunset_meals_count' => $preSunsetMeals,
+            'breakfast_count' => $mealCounts['breakfast_count'],
+            'lunch_count' => $mealCounts['lunch_count'],
+            'dinner_count' => $mealCounts['dinner_count'],
+            'snacks_count' => $mealCounts['snacks_count'],
             'transport_preference' => $transportPref,
             'mmlp_transport_count' => $mmlpCount,
             'own_transport_count' => $ownTransportCount,
@@ -172,6 +200,10 @@ class EventProgrammeRegistrationService
             COALESCE(SUM(jain_meals_count), 0) as jain_meals_required,
             COALESCE(SUM(regular_meals_count), 0) as regular_meals_required,
             COALESCE(SUM(pre_sunset_meals_count), 0) as pre_sunset_meals_required,
+            COALESCE(SUM(breakfast_count), 0) as breakfast_meals_required,
+            COALESCE(SUM(lunch_count), 0) as lunch_meals_required,
+            COALESCE(SUM(dinner_count), 0) as dinner_meals_required,
+            COALESCE(SUM(snacks_count), 0) as snacks_meals_required,
             COALESCE(SUM(mmlp_transport_count), 0) as mmlp_transport_members,
             COALESCE(SUM(own_transport_count), 0) as own_transport_members
         ')->first();
@@ -200,6 +232,10 @@ class EventProgrammeRegistrationService
             'jain_meals_required' => (int) ($agg->jain_meals_required ?? 0),
             'regular_meals_required' => (int) ($agg->regular_meals_required ?? 0),
             'pre_sunset_meals_required' => (int) ($agg->pre_sunset_meals_required ?? 0),
+            'breakfast_meals_required' => (int) ($agg->breakfast_meals_required ?? 0),
+            'lunch_meals_required' => (int) ($agg->lunch_meals_required ?? 0),
+            'dinner_meals_required' => (int) ($agg->dinner_meals_required ?? 0),
+            'snacks_meals_required' => (int) ($agg->snacks_meals_required ?? 0),
             'mmlp_transport_members' => (int) ($agg->mmlp_transport_members ?? 0),
             'own_transport_members' => (int) ($agg->own_transport_members ?? 0),
             'pending_payments_count' => (int) $pendingPaymentsCount,

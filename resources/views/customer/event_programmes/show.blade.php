@@ -142,6 +142,10 @@
             $childrenVal = old('children_count', $registration ? $registration->children_count : 0);
             $jainVal = old('jain_meals_count', $registration ? $registration->jain_meals_count : 0);
             $preSunsetVal = old('pre_sunset_meals_count', $registration ? $registration->pre_sunset_meals_count : 0);
+            $breakfastVal = old('breakfast_count', $registration ? $registration->breakfast_count : 0);
+            $lunchVal = old('lunch_count', $registration ? $registration->lunch_count : 0);
+            $snacksVal = old('snacks_count', $registration ? $registration->snacks_count : 0);
+            $dinnerVal = old('dinner_count', $registration ? $registration->dinner_count : 0);
             $transportVal = old('transport_preference', $registration ? $registration->transport_preference : ($eventProgramme->transport_mode === 'mmlp' ? 'mmlp' : 'self'));
             $mmlpCountVal = old('mmlp_transport_count', $registration ? $registration->mmlp_transport_count : 1);
         @endphp
@@ -181,6 +185,38 @@
                             <label for="pre_sunset_meals_count" class="block text-sm font-medium text-gray-700 mb-1">Individual Pre-Sunset Meal Required (Members Count)</label>
                             <input type="number" id="pre_sunset_meals_count" name="pre_sunset_meals_count" min="0" value="{{ $preSunsetVal }}"
                                    class="form-control">
+                        </div>
+                    @endif
+
+                    @if($eventProgramme->has_breakfast)
+                        <div>
+                            <label for="breakfast_count" class="block text-sm font-medium text-gray-700 mb-1">Breakfast Attending (Members Count)</label>
+                            <input type="number" id="breakfast_count" name="breakfast_count" min="0" value="{{ $breakfastVal }}"
+                                   class="form-control meal-count-input">
+                        </div>
+                    @endif
+
+                    @if($eventProgramme->has_lunch)
+                        <div>
+                            <label for="lunch_count" class="block text-sm font-medium text-gray-700 mb-1">Lunch Attending (Members Count)</label>
+                            <input type="number" id="lunch_count" name="lunch_count" min="0" value="{{ $lunchVal }}"
+                                   class="form-control meal-count-input">
+                        </div>
+                    @endif
+
+                    @if($eventProgramme->has_snacks)
+                        <div>
+                            <label for="snacks_count" class="block text-sm font-medium text-gray-700 mb-1">Snacks Attending (Members Count)</label>
+                            <input type="number" id="snacks_count" name="snacks_count" min="0" value="{{ $snacksVal }}"
+                                   class="form-control meal-count-input">
+                        </div>
+                    @endif
+
+                    @if($eventProgramme->has_dinner)
+                        <div>
+                            <label for="dinner_count" class="block text-sm font-medium text-gray-700 mb-1">Dinner Attending (Members Count)</label>
+                            <input type="number" id="dinner_count" name="dinner_count" min="0" value="{{ $dinnerVal }}"
+                                   class="form-control meal-count-input">
                         </div>
                     @endif
 
@@ -310,6 +346,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (jainInput) jainInput.max = total;
         if (preSunsetInput) preSunsetInput.max = total;
         if (mmlpInput) mmlpInput.max = total;
+        document.querySelectorAll('.meal-count-input').forEach(function (el) {
+            el.max = total;
+        });
 
         if (payableEl && isPaid) {
             const amount = feeType === 'per_person' ? (fee * total) : fee;
