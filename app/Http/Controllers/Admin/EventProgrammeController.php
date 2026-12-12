@@ -159,7 +159,7 @@ class EventProgrammeController extends Controller
         $this->authorizeProgramme($eventProgramme);
 
         $query = EventProgrammeRegistration::where('event_programme_id', $eventProgramme->id)
-            ->with('customer');
+            ->with(['customer', 'members']);
 
         if ($request->filled('search')) {
             $search = trim($request->search);
@@ -326,7 +326,7 @@ class EventProgrammeController extends Controller
 
         $confirmedRegistrations = EventProgrammeRegistration::where('event_programme_id', $eventProgramme->id)
             ->where('status', 'confirmed')
-            ->with('customer')
+            ->with(['customer.familyMembers', 'members'])
             ->orderBy('created_at', 'asc')
             ->paginate(20, ['*'], 'confirmed_page')
             ->withQueryString();
@@ -334,7 +334,7 @@ class EventProgrammeController extends Controller
         $pendingPaymentRegistrations = EventProgrammeRegistration::where('event_programme_id', $eventProgramme->id)
             ->where('status', 'confirmed')
             ->whereIn('payment_status', ['pending', 'submitted', 'rejected'])
-            ->with('customer')
+            ->with(['customer.familyMembers', 'members'])
             ->orderBy('created_at', 'asc')
             ->paginate(20, ['*'], 'pending_page')
             ->withQueryString();
@@ -355,7 +355,7 @@ class EventProgrammeController extends Controller
 
         $query = EventProgrammeRegistration::where('event_programme_id', $eventProgramme->id)
             ->where('status', 'confirmed')
-            ->with('customer')
+            ->with(['customer', 'members'])
             ->orderBy('created_at', 'asc');
 
         if ($scope === 'pending_payments') {
@@ -373,6 +373,7 @@ class EventProgrammeController extends Controller
                 'Adults',
                 'Children',
                 'Total Members',
+                'Family Members Attending',
                 'Jain Meals',
                 'Regular Meals',
                 'Pre-Sunset Meals',
@@ -391,12 +392,27 @@ class EventProgrammeController extends Controller
             ]);
 
             foreach ($registrations as $reg) {
+                $attendeeSummary = ($reg->members ?? collect())->map(function ($att) {
+                    $meals = [];
+                    if ($att->breakfast) $meals[] = 'Breakfast';
+                    if ($att->lunch) $meals[] = 'Lunch';
+                    if ($att->snacks) $meals[] = 'Snacks';
+                    if ($att->dinner) $meals[] = 'Dinner';
+                    if ($att->jain_food) $meals[] = 'Jain';
+                    if ($att->pre_sunset_meal) $meals[] = 'Pre-Sunset';
+
+                    $role = $att->relationship ?: ucfirst((string) $att->person_type);
+                    $transport = strtoupper((string) ($att->transport_preference ?: 'self'));
+                    return $att->member_name . ' (' . $role . ', ' . $transport . (!empty($meals) ? ': ' . implode('/', $meals) : '') . ')';
+                })->implode(' | ');
+
                 fputcsv($handle, [
                     $reg->customer->name ?? '',
                     $reg->customer->mobile ?? '',
                     $reg->adults_count,
                     $reg->children_count,
                     $reg->total_members,
+                    $attendeeSummary,
                     $reg->jain_meals_count,
                     $reg->regular_meals_count,
                     $reg->pre_sunset_meals_count,
@@ -434,6 +450,11 @@ class EventProgrammeController extends Controller
             'pre_sunset_notes' => 'nullable|string|max:255',
             'transport_mode' => 'required|in:mmlp,self,both',
             'transport_details' => 'nullable|string',
+            'transport_options' => 'nullable|array',
+            'transport_options.*.key' => 'nullable|string|max:60',
+            'transport_options.*.label' => 'nullable|string|max:120',
+            'transport_options.*.mode' => 'nullable|in:mmlp,self',
+            'transport_options.*.details' => 'nullable|string|max:255',
             'last_confirmation_date' => 'required|date',
             'cancellation_policy' => 'nullable|string',
             'coordinator_name' => 'required|string|max:150',
@@ -450,6 +471,38 @@ class EventProgrammeController extends Controller
     private function buildProgrammePayload(Request $request, array $validated): array
     {
         $isPaid = $request->boolean('is_paid');
+        $customTransport = [];
+        $usedKeys = [];
+
+        foreach ((array) ($validated['transport_options'] ?? []) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $label = trim((string) ($row['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $rawKey = trim((string) ($row['key'] ?? ''));
+            $baseKey = $rawKey !== '' ? \Illuminate\Support\Str::slug($rawKey, '_') : \Illuminate\Support\Str::slug($label, '_');
+            if ($baseKey === '') {
+                $baseKey = 'option';
+            }
+            $key = $baseKey;
+            $suffix = 2;
+            while (in_array($key, $usedKeys, true)) {
+                $key = $baseKey . '_' . $suffix++;
+            }
+            $usedKeys[] = $key;
+
+            $customTransport[] = [
+                'key' => $key,
+                'label' => $label,
+                'mode' => ($row['mode'] ?? 'mmlp') === 'self' ? 'self' : 'mmlp',
+                'details' => isset($row['details']) && trim((string) $row['details']) !== ''
+                    ? trim((string) $row['details'])
+                    : null,
+            ];
+        }
 
         return [
             'name' => $validated['name'],
@@ -468,6 +521,7 @@ class EventProgrammeController extends Controller
             'pre_sunset_notes' => $validated['pre_sunset_notes'] ?? null,
             'transport_mode' => $validated['transport_mode'],
             'transport_details' => $validated['transport_details'] ?? null,
+            'transport_options' => !empty($customTransport) ? $customTransport : null,
             'last_confirmation_date' => $validated['last_confirmation_date'],
             'cancellation_policy' => $validated['cancellation_policy'] ?? null,
             'coordinator_name' => $validated['coordinator_name'],

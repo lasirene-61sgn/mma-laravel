@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class EventProgramme extends Model
 {
@@ -28,6 +29,7 @@ class EventProgramme extends Model
         'pre_sunset_notes',
         'transport_mode',
         'transport_details',
+        'transport_options',
         'last_confirmation_date',
         'cancellation_policy',
         'coordinator_name',
@@ -52,6 +54,7 @@ class EventProgramme extends Model
         'has_snacks' => 'boolean',
         'jain_food_available' => 'boolean',
         'pre_sunset_meal_available' => 'boolean',
+        'transport_options' => 'array',
         'is_paid' => 'boolean',
         'registration_fee' => 'decimal:2',
     ];
@@ -88,6 +91,26 @@ class EventProgramme extends Model
         }
 
         return Carbon::today()->lte($this->last_confirmation_date->copy()->startOfDay());
+    }
+
+    /**
+     * Registration status label based on last_confirmation_date and programme_date:
+     * - "Registration Open" while active and on or before last_confirmation_date (and programme_date not passed)
+     * - "Event Has Ended" once last_confirmation_date or programme_date has passed
+     */
+    public function getRegistrationStageAttribute(): string
+    {
+        $today = Carbon::today();
+
+        if ($this->programme_date && $today->gt($this->programme_date->copy()->startOfDay())) {
+            return 'Event Has Ended';
+        }
+
+        if ($this->is_registration_open) {
+            return 'Registration Open';
+        }
+
+        return 'Event Has Ended';
     }
 
     public function getBannerImageUrlAttribute(): ?string
@@ -132,6 +155,84 @@ class EventProgramme extends Model
             'self' => 'Self-arranged by Members',
             default => 'MMLP Provided or Self-arranged',
         };
+    }
+
+    /**
+     * Structured transport options available for member selection in API/UI.
+     *
+     * @return array<int, array{key: string, label: string, details: string|null, mode: string}>
+     */
+    public function getTransportOptions(): array
+    {
+        $options = [];
+        $hasCustomMmlp = false;
+        $hasCustomSelf = false;
+        $usedKeys = [];
+
+        foreach ((array) ($this->transport_options ?? []) as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $label = trim((string) ($item['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+
+            $mode = ($item['mode'] ?? 'mmlp') === 'self' ? 'self' : 'mmlp';
+            if ($this->transport_mode === 'mmlp' && $mode !== 'mmlp') {
+                continue;
+            }
+            if ($this->transport_mode === 'self' && $mode !== 'self') {
+                continue;
+            }
+
+            $rawKey = trim((string) ($item['key'] ?? ''));
+            $baseKey = $rawKey !== '' ? Str::slug($rawKey, '_') : Str::slug($label, '_');
+            if ($baseKey === '') {
+                $baseKey = 'option';
+            }
+            $key = $baseKey;
+            $suffix = 2;
+            while (in_array($key, $usedKeys, true)) {
+                $key = $baseKey . '_' . $suffix++;
+            }
+            $usedKeys[] = $key;
+
+            if ($mode === 'mmlp') {
+                $hasCustomMmlp = true;
+            } else {
+                $hasCustomSelf = true;
+            }
+
+            $options[] = [
+                'key' => $key,
+                'label' => $label,
+                'details' => isset($item['details']) && trim((string) $item['details']) !== ''
+                    ? trim((string) $item['details'])
+                    : null,
+                'mode' => $mode,
+            ];
+        }
+
+        if (in_array($this->transport_mode, ['mmlp', 'both'], true) && !$hasCustomMmlp) {
+            $options[] = [
+                'key' => 'mmlp',
+                'label' => 'Provided by MMLP',
+                'details' => $this->transport_details,
+                'mode' => 'mmlp',
+            ];
+        }
+
+        if (in_array($this->transport_mode, ['self', 'both'], true) && !$hasCustomSelf) {
+            $options[] = [
+                'key' => 'self',
+                'label' => 'Self-arranged by Members',
+                'details' => null,
+                'mode' => 'self',
+            ];
+        }
+
+        return $options;
     }
 
     /**

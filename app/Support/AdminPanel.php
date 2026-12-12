@@ -105,6 +105,11 @@ class AdminPanel
                 'route' => 'admin.helpline.index',
                 'actions' => ['view', 'create', 'edit'],
             ],
+            'greeting_templates' => [
+                'label' => 'Wish Templates',
+                'route' => 'admin.greeting-templates.index',
+                'actions' => ['view', 'create', 'edit'],
+            ],
         ];
     }
 
@@ -273,6 +278,7 @@ class AdminPanel
             'admin.links.' => 'links',
             'admin.qr-codes.' => 'qrcode',
             'admin.helpline.' => 'helpline',
+            'admin.greeting-templates.' => 'greeting_templates',
             'admin.staff.' => 'staff',
         ];
 

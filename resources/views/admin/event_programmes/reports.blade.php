@@ -88,21 +88,38 @@
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
                     <tr>
-                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Member Name</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Main Member</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Mobile</th>
-                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Members</th>
-                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Amount</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Family / Attending</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Amount &amp; Reference</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Payment Status</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase print:hidden">Screenshot &amp; Verify</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200">
                     @forelse($pendingPaymentRegistrations as $reg)
+                        @php
+                            $profileFamilyCount = ($reg->customer?->familyMembers?->count() ?? 0) + 1;
+                            $totalHouseholdCount = max($reg->total_members, $profileFamilyCount);
+                        @endphp
                         <tr>
-                            <td class="px-4 py-3 font-medium text-gray-900">{{ $reg->customer->name ?? 'N/A' }}</td>
+                            <td class="px-4 py-3 font-medium text-gray-900">
+                                {{ $reg->customer->name ?? 'N/A' }}
+                                @if($reg->notes)
+                                    <div class="text-xs font-normal text-gray-500 mt-0.5">Note: {{ $reg->notes }}</div>
+                                @endif
+                            </td>
                             <td class="px-4 py-3 text-gray-600">{{ $reg->customer->mobile ?? 'N/A' }}</td>
-                            <td class="px-4 py-3 text-gray-600">{{ $reg->total_members }} ({{ $reg->adults_count }}A / {{ $reg->children_count }}C)</td>
-                            <td class="px-4 py-3 font-semibold text-gray-800">₹{{ number_format((float)$reg->payment_amount, 2) }}</td>
+                            <td class="px-4 py-3 text-gray-700 text-xs">
+                                <div><span class="font-semibold text-indigo-700">{{ $reg->total_members }}</span> Attending / <span class="font-semibold">{{ $totalHouseholdCount }}</span> Total Family</div>
+                                <div class="text-gray-500">({{ $reg->adults_count }} Adults, {{ $reg->children_count }} Children)</div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="font-semibold text-gray-800">₹{{ number_format((float)$reg->payment_amount, 2) }}</div>
+                                @if($reg->payment_reference)
+                                    <div class="text-xs text-gray-500">Ref: {{ $reg->payment_reference }}</div>
+                                @endif
+                            </td>
                             <td class="px-4 py-3">
                                 <span class="px-2 py-0.5 rounded-full text-xs font-semibold {{ $reg->payment_status === 'submitted' ? 'bg-blue-100 text-blue-800' : ($reg->payment_status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800') }}">
                                     {{ ucfirst($reg->payment_status) }}
@@ -138,54 +155,197 @@
         @endif
     </div>
 
-    {{-- Section: Full Participating Families Breakdown --}}
+    {{-- Section: Full Participating Families Breakdown (Per-Member Table) --}}
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-4 bg-gray-50 border-b border-gray-200">
-            <h3 class="text-lg font-semibold text-gray-800">All Participating Families ({{ $confirmedRegistrations->total() }})</h3>
+        <div class="px-5 py-4 bg-gray-50 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h3 class="text-lg font-semibold text-gray-800">All Participating Families ({{ $confirmedRegistrations->total() }})</h3>
+                <p class="text-xs text-gray-500">Shows main member, total household members vs attending count, and each member's meal, transport, and payment details.</p>
+            </div>
         </div>
         <div class="overflow-x-auto">
+            @php
+                $transportLabels = collect($eventProgramme->getTransportOptions())->pluck('label', 'key')->all();
+            @endphp
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50">
                     <tr>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">#</th>
-                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Family / Member</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Main Member</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Mobile</th>
-                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Adults</th>
-                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Children</th>
-                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Jain</th>
-                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Regular</th>
-                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Pre-Sunset</th>
-                        @if($eventProgramme->has_breakfast)<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Breakfast</th>@endif
-                        @if($eventProgramme->has_lunch)<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Lunch</th>@endif
-                        @if($eventProgramme->has_snacks)<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Snacks</th>@endif
-                        @if($eventProgramme->has_dinner)<th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Dinner</th>@endif
-                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">MMLP Trans.</th>
-                        <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Own Trans.</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Family Count</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Member / Family Member</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Attendance</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Meal Preference</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Transport Preference</th>
                         <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Payment</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200">
                     @forelse($confirmedRegistrations as $index => $reg)
-                        <tr>
-                            <td class="px-4 py-3 text-gray-500">{{ ($confirmedRegistrations->firstItem() ?? 1) + $index }}</td>
-                            <td class="px-4 py-3 font-medium text-gray-900">{{ $reg->customer->name ?? 'N/A' }}</td>
-                            <td class="px-4 py-3 text-gray-600">{{ $reg->customer->mobile ?? '' }}</td>
-                            <td class="px-4 py-3 text-center">{{ $reg->adults_count }}</td>
-                            <td class="px-4 py-3 text-center">{{ $reg->children_count }}</td>
-                            <td class="px-4 py-3 text-center font-semibold text-purple-700">{{ $reg->jain_meals_count }}</td>
-                            <td class="px-4 py-3 text-center font-semibold text-blue-700">{{ $reg->regular_meals_count }}</td>
-                            <td class="px-4 py-3 text-center font-semibold text-orange-600">{{ $reg->pre_sunset_meals_count }}</td>
-                            @if($eventProgramme->has_breakfast)<td class="px-4 py-3 text-center">{{ $reg->breakfast_count }}</td>@endif
-                            @if($eventProgramme->has_lunch)<td class="px-4 py-3 text-center">{{ $reg->lunch_count }}</td>@endif
-                            @if($eventProgramme->has_snacks)<td class="px-4 py-3 text-center">{{ $reg->snacks_count }}</td>@endif
-                            @if($eventProgramme->has_dinner)<td class="px-4 py-3 text-center">{{ $reg->dinner_count }}</td>@endif
-                            <td class="px-4 py-3 text-center font-semibold text-teal-700">{{ $reg->mmlp_transport_count }}</td>
-                            <td class="px-4 py-3 text-center">{{ $reg->own_transport_count }}</td>
-                            <td class="px-4 py-3 text-xs">{{ ucfirst(str_replace('_', ' ', $reg->payment_status)) }}</td>
-                        </tr>
+                        @php
+                            $profileFamily = $reg->customer?->familyMembers ?? collect();
+                            $savedAttendees = $reg->members ?? collect();
+                            $totalHouseholdCount = max($reg->total_members, $profileFamily->count() + 1);
+                            $notAttendingCount = max(0, $totalHouseholdCount - $reg->total_members);
+                            $memberRows = [];
+
+                            $formatAttendeeMeals = function ($att) {
+                                $parts = [];
+                                if ($att->breakfast) $parts[] = 'Breakfast';
+                                if ($att->lunch) $parts[] = 'Lunch';
+                                if ($att->snacks) $parts[] = 'Snacks';
+                                if ($att->dinner) $parts[] = 'Dinner';
+                                $parts[] = $att->jain_food ? 'Jain Food' : 'Regular Food';
+                                if ($att->pre_sunset_meal) $parts[] = 'Pre-Sunset';
+                                return implode(', ', $parts);
+                            };
+
+                            $formatAttendeeTransport = function ($att) use ($transportLabels) {
+                                if ($att->transport_option_key && isset($transportLabels[$att->transport_option_key])) {
+                                    return $transportLabels[$att->transport_option_key];
+                                }
+                                return $att->transport_preference === 'mmlp' ? 'Provided by MMLP' : 'Self-arranged';
+                            };
+
+                            if ($savedAttendees->isNotEmpty()) {
+                                $savedSelf = $savedAttendees->firstWhere('family_member_id', null);
+                                $savedByFamilyId = $savedAttendees->whereNotNull('family_member_id')->keyBy('family_member_id');
+                                $seenSavedIds = [];
+
+                                $memberRows[] = [
+                                    'name' => $reg->customer->name ?? 'Primary Member',
+                                    'meta' => 'Self • ' . ucfirst((string) ($savedSelf?->person_type ?? 'adult')),
+                                    'attending' => (bool) $savedSelf,
+                                    'meals' => $savedSelf ? $formatAttendeeMeals($savedSelf) : '—',
+                                    'transport' => $savedSelf ? $formatAttendeeTransport($savedSelf) : '—',
+                                ];
+
+                                foreach ($profileFamily as $fm) {
+                                    $matched = $savedByFamilyId->get($fm->id);
+                                    if ($matched) {
+                                        $seenSavedIds[] = $matched->id;
+                                    }
+                                    $defaultType = ($fm->date_of_birth && \Carbon\Carbon::parse($fm->date_of_birth)->age < 18) ? 'Child' : 'Adult';
+                                    $memberRows[] = [
+                                        'name' => $fm->name,
+                                        'meta' => ($fm->relationship ?? 'Family') . ' • ' . ucfirst((string) ($matched?->person_type ?? $defaultType)),
+                                        'attending' => (bool) $matched,
+                                        'meals' => $matched ? $formatAttendeeMeals($matched) : '—',
+                                        'transport' => $matched ? $formatAttendeeTransport($matched) : '—',
+                                    ];
+                                }
+
+                                foreach ($savedAttendees as $extraAtt) {
+                                    if ($extraAtt->family_member_id !== null && !in_array($extraAtt->id, $seenSavedIds, true)) {
+                                        $memberRows[] = [
+                                            'name' => $extraAtt->member_name,
+                                            'meta' => ($extraAtt->relationship ?? 'Family') . ' • ' . ucfirst((string) $extraAtt->person_type),
+                                            'attending' => true,
+                                            'meals' => $formatAttendeeMeals($extraAtt),
+                                            'transport' => $formatAttendeeTransport($extraAtt),
+                                        ];
+                                    }
+                                }
+                            } else {
+                                $aggMeals = [];
+                                if ($eventProgramme->has_breakfast && $reg->breakfast_count > 0) $aggMeals[] = 'Breakfast: ' . $reg->breakfast_count;
+                                if ($eventProgramme->has_lunch && $reg->lunch_count > 0) $aggMeals[] = 'Lunch: ' . $reg->lunch_count;
+                                if ($eventProgramme->has_snacks && $reg->snacks_count > 0) $aggMeals[] = 'Snacks: ' . $reg->snacks_count;
+                                if ($eventProgramme->has_dinner && $reg->dinner_count > 0) $aggMeals[] = 'Dinner: ' . $reg->dinner_count;
+                                if ($reg->jain_meals_count > 0) $aggMeals[] = 'Jain: ' . $reg->jain_meals_count;
+                                if ($reg->regular_meals_count > 0) $aggMeals[] = 'Regular: ' . $reg->regular_meals_count;
+                                if ($reg->pre_sunset_meals_count > 0) $aggMeals[] = 'Pre-Sunset: ' . $reg->pre_sunset_meals_count;
+
+                                $aggTransport = [];
+                                if ($reg->mmlp_transport_count > 0) $aggTransport[] = 'MMLP: ' . $reg->mmlp_transport_count;
+                                if ($reg->own_transport_count > 0) $aggTransport[] = 'Self: ' . $reg->own_transport_count;
+
+                                $memberRows[] = [
+                                    'name' => ($reg->customer->name ?? 'Primary Member') . ' (Family Summary)',
+                                    'meta' => $reg->adults_count . ' Adult(s), ' . $reg->children_count . ' Child(ren)',
+                                    'attending' => $reg->total_members > 0,
+                                    'meals' => !empty($aggMeals) ? implode(', ', $aggMeals) : '—',
+                                    'transport' => !empty($aggTransport) ? implode(', ', $aggTransport) : '—',
+                                ];
+                            }
+
+                            $rowCount = count($memberRows);
+                            $serialNumber = ($confirmedRegistrations->firstItem() ?? 1) + $index;
+                        @endphp
+
+                        @foreach($memberRows as $rowIndex => $mRow)
+                            <tr class="{{ $rowIndex === 0 ? 'border-t-2 border-gray-300' : 'bg-gray-50/40' }}">
+                                @if($rowIndex === 0)
+                                    <td rowspan="{{ $rowCount }}" class="px-4 py-3 text-gray-500 align-top font-medium">{{ $serialNumber }}</td>
+                                    <td rowspan="{{ $rowCount }}" class="px-4 py-3 align-top">
+                                        <div class="font-semibold text-gray-900">{{ $reg->customer->name ?? 'N/A' }}</div>
+                                        @if($reg->notes)
+                                            <div class="text-xs text-gray-500 mt-1">Note: {{ $reg->notes }}</div>
+                                        @endif
+                                    </td>
+                                    <td rowspan="{{ $rowCount }}" class="px-4 py-3 text-gray-700 align-top whitespace-nowrap">{{ $reg->customer->mobile ?? 'N/A' }}</td>
+                                    <td rowspan="{{ $rowCount }}" class="px-4 py-3 align-top text-xs space-y-1 min-w-[150px]">
+                                        <div class="font-semibold text-gray-900">Total Family: {{ $totalHouseholdCount }}</div>
+                                        <div class="text-emerald-700 font-semibold">Attending: {{ $reg->total_members }} ({{ $reg->adults_count }}A / {{ $reg->children_count }}C)</div>
+                                        @if($notAttendingCount > 0)
+                                            <div class="text-gray-500">Not Attending: {{ $notAttendingCount }}</div>
+                                        @endif
+                                    </td>
+                                @endif
+
+                                <td class="px-4 py-2.5 align-top">
+                                    <div class="font-medium text-gray-900">{{ $mRow['name'] }}</div>
+                                    <div class="text-xs text-gray-500">{{ $mRow['meta'] }}</div>
+                                </td>
+                                <td class="px-4 py-2.5 align-top whitespace-nowrap">
+                                    @if($mRow['attending'])
+                                        <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Attending</span>
+                                    @else
+                                        <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">Not Attending</span>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-2.5 align-top text-xs text-gray-700">
+                                    {{ $mRow['meals'] }}
+                                </td>
+                                <td class="px-4 py-2.5 align-top text-xs text-gray-700 whitespace-nowrap">
+                                    {{ $mRow['transport'] }}
+                                </td>
+
+                                @if($rowIndex === 0)
+                                    <td rowspan="{{ $rowCount }}" class="px-4 py-3 align-top text-xs space-y-1 min-w-[150px]">
+                                        @if($eventProgramme->is_paid)
+                                            <div class="font-semibold text-gray-900 text-sm">₹{{ number_format((float) $reg->payment_amount, 2) }}</div>
+                                            <div class="text-gray-500">
+                                                @if($eventProgramme->fee_type === 'per_person')
+                                                    ₹{{ number_format((float) $eventProgramme->registration_fee, 2) }} &times; {{ $reg->total_members }}
+                                                @else
+                                                    Per Family
+                                                @endif
+                                            </div>
+                                        @else
+                                            <div class="font-medium text-gray-600">Free</div>
+                                        @endif
+                                        <div>
+                                            <span class="inline-flex px-2 py-0.5 rounded-full font-semibold {{ $reg->payment_status === 'paid' ? 'bg-green-100 text-green-800' : ($reg->payment_status === 'submitted' ? 'bg-blue-100 text-blue-800' : ($reg->payment_status === 'rejected' ? 'bg-red-100 text-red-800' : ($reg->payment_status === 'not_required' ? 'bg-gray-100 text-gray-700' : 'bg-amber-100 text-amber-800'))) }}">
+                                                {{ ucfirst(str_replace('_', ' ', $reg->payment_status)) }}
+                                            </span>
+                                        </div>
+                                        @if($reg->payment_reference)
+                                            <div class="text-gray-600 break-all">Ref: {{ $reg->payment_reference }}</div>
+                                        @endif
+                                        @if($reg->payment_screenshot)
+                                            <div>
+                                                <a href="{{ asset('storage/' . $reg->payment_screenshot) }}" target="_blank" class="text-indigo-600 hover:underline font-medium print:hidden">View Screenshot</a>
+                                            </div>
+                                        @endif
+                                    </td>
+                                @endif
+                            </tr>
+                        @endforeach
                     @empty
                         <tr>
-                            <td colspan="11" class="px-6 py-6 text-center text-gray-500">No confirmed registrations yet.</td>
+                            <td colspan="9" class="px-6 py-6 text-center text-gray-500">No confirmed registrations yet.</td>
                         </tr>
                     @endforelse
                 </tbody>

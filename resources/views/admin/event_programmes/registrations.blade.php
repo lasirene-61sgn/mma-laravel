@@ -271,6 +271,28 @@
                                 @if($reg->notes)
                                     <div class="text-xs text-gray-500 mt-1 italic">{{ Str::limit($reg->notes, 60) }}</div>
                                 @endif
+                                @if($reg->members && $reg->members->isNotEmpty())
+                                    <div class="mt-2 space-y-1">
+                                        @foreach($reg->members as $att)
+                                            @php
+                                                $pickedMeals = [];
+                                                if ($att->breakfast) $pickedMeals[] = 'B';
+                                                if ($att->lunch) $pickedMeals[] = 'L';
+                                                if ($att->snacks) $pickedMeals[] = 'S';
+                                                if ($att->dinner) $pickedMeals[] = 'D';
+                                                if ($att->jain_food) $pickedMeals[] = 'Jain';
+                                                if ($att->pre_sunset_meal) $pickedMeals[] = 'Pre-Sunset';
+                                            @endphp
+                                            <div class="text-[11px] bg-gray-50 border border-gray-200 rounded px-2 py-0.5 text-gray-700">
+                                                <strong>{{ $att->member_name }}</strong> ({{ $att->relationship ?? ucfirst($att->person_type) }})
+                                                • {{ strtoupper($att->transport_preference) }}
+                                                @if(!empty($pickedMeals))
+                                                    • {{ implode(', ', $pickedMeals) }}
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap text-xs">
                                 <div class="font-semibold text-gray-900">Total: {{ $reg->total_members }}</div>

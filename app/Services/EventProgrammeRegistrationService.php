@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\EventProgramme;
 use App\Models\EventProgrammeRegistration;
+use App\Models\FamilyMember;
+use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -115,12 +118,19 @@ class EventProgrammeRegistrationService
             $paymentStatus = 'not_required';
             $paymentAmount = 0.0;
             $paymentVerifiedAt = null;
+        } elseif ($status === 'cancelled') {
+            $paymentStatus = $existing?->payment_status === 'paid' ? 'paid' : 'pending';
+            $paymentAmount = 0.0;
         } elseif ($isAdmin && isset($input['payment_status'])) {
             $paymentStatus = $input['payment_status'];
             $paymentVerifiedAt = $paymentStatus === 'paid' ? ($paymentVerifiedAt ?? now()) : null;
         } else {
-            // Member submission flow
-            if ($screenshotFile) {
+            // Member submission flow: uploading screenshot or providing payment reference marks payment as submitted
+            $submittedReference = isset($input['payment_reference']) ? trim((string) $input['payment_reference']) : '';
+            $hasSubmittedProof = (bool) $screenshotFile
+                || ($submittedReference !== '' && $existing?->payment_status !== 'paid');
+
+            if ($hasSubmittedProof) {
                 $paymentStatus = 'submitted';
                 $paymentVerifiedAt = null;
                 $paymentRemark = null;
@@ -171,17 +181,298 @@ class EventProgrammeRegistrationService
             ->where('customer_id', $customer->id)
             ->first();
 
-        $payload = $this->preparePayload($programme, $input, $existing, $screenshotFile, $isAdmin);
+        $attendeeRows = null;
+        $status = $input['status'] ?? ($existing?->status ?? 'confirmed');
 
-        if ($existing) {
-            $existing->update($payload);
-            return $existing->fresh(['customer', 'programme']);
+        if ($status !== 'cancelled' && isset($input['attendees']) && is_array($input['attendees'])) {
+            [$attendeeRows, $derivedCounts] = $this->normalizeAttendees($programme, $customer, $input['attendees']);
+            $input = array_merge($input, $derivedCounts);
         }
 
-        $payload['event_programme_id'] = $programme->id;
-        $payload['customer_id'] = $customer->id;
+        $payload = $this->preparePayload($programme, $input, $existing, $screenshotFile, $isAdmin);
 
-        return EventProgrammeRegistration::create($payload)->load(['customer', 'programme']);
+        return DB::transaction(function () use ($programme, $customer, $existing, $payload, $attendeeRows, $status) {
+            if ($existing) {
+                $existing->update($payload);
+                $registration = $existing;
+            } else {
+                $payload['event_programme_id'] = $programme->id;
+                $payload['customer_id'] = $customer->id;
+                $registration = EventProgrammeRegistration::create($payload);
+            }
+
+            if ($status === 'cancelled') {
+                $registration->members()->delete();
+            } elseif (is_array($attendeeRows)) {
+                $registration->members()->delete();
+                if (!empty($attendeeRows)) {
+                    $registration->members()->createMany($attendeeRows);
+                }
+            }
+
+            return $registration->fresh(['customer', 'programme', 'members']);
+        });
+    }
+
+    /**
+     * Update payment details (reference/screenshot) and/or notes on an existing registration.
+     */
+    public function updatePayment(
+        EventProgramme $programme,
+        EventProgrammeRegistration $registration,
+        array $input,
+        ?UploadedFile $screenshotFile = null
+    ): EventProgrammeRegistration {
+        $screenshotPath = $registration->payment_screenshot;
+        if ($screenshotFile) {
+            if ($screenshotPath) {
+                Storage::disk('public')->delete($screenshotPath);
+            }
+            $screenshotPath = $screenshotFile->store('event_programme_payments', 'public');
+        }
+
+        $paymentReference = array_key_exists('payment_reference', $input)
+            ? ($input['payment_reference'] !== null && trim((string) $input['payment_reference']) !== ''
+                ? trim((string) $input['payment_reference'])
+                : null)
+            : $registration->payment_reference;
+
+        $notes = array_key_exists('notes', $input)
+            ? $input['notes']
+            : $registration->notes;
+
+        $paymentStatus = $registration->payment_status;
+        $paymentVerifiedAt = $registration->payment_verified_at;
+        $paymentRemark = $registration->payment_remark;
+
+        if (!$programme->is_paid) {
+            $paymentStatus = 'not_required';
+            $paymentVerifiedAt = null;
+        } else {
+            $hasSubmittedProof = (bool) $screenshotFile
+                || (!empty($paymentReference) && $registration->payment_status !== 'paid');
+
+            if ($hasSubmittedProof) {
+                $paymentStatus = 'submitted';
+                $paymentVerifiedAt = null;
+                $paymentRemark = null;
+            }
+        }
+
+        $registration->update([
+            'payment_screenshot' => $screenshotPath,
+            'payment_reference' => $paymentReference,
+            'payment_status' => $paymentStatus,
+            'payment_verified_at' => $paymentVerifiedAt,
+            'payment_remark' => $paymentRemark,
+            'notes' => $notes,
+            'updated_by_admin' => false,
+        ]);
+
+        return $registration->fresh(['customer', 'programme', 'members']);
+    }
+
+    /**
+     * Normalize per-person attendee selections (self + family members) and derive aggregate counts.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: array<string, mixed>}
+     *
+     * @throws ValidationException
+     */
+    public function normalizeAttendees(EventProgramme $programme, Customer $customer, array $attendees): array
+    {
+        $familyMembers = FamilyMember::where('customer_id', $customer->id)
+            ->get()
+            ->keyBy('id');
+        $transportOptionsMap = collect($programme->getTransportOptions())->keyBy('key');
+
+        $seenSelf = false;
+        $seenFamilyIds = [];
+        $rows = [];
+
+        $adultsCount = 0;
+        $childrenCount = 0;
+        $breakfastCount = 0;
+        $lunchCount = 0;
+        $snacksCount = 0;
+        $dinnerCount = 0;
+        $jainCount = 0;
+        $preSunsetCount = 0;
+        $mmlpCount = 0;
+
+        foreach ($attendees as $index => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+
+            if (array_key_exists('attending', $item) && !filter_var($item['attending'], FILTER_VALIDATE_BOOLEAN)) {
+                continue;
+            }
+
+            $isSelf = !empty($item['is_self']);
+            $familyMemberId = $item['family_member_id'] ?? null;
+            $inputId = isset($item['id']) && $item['id'] !== '' ? (int) $item['id'] : null;
+            $inputName = isset($item['name']) ? trim((string) $item['name']) : '';
+            $inputMobile = isset($item['mobile']) ? preg_replace('/\D+/', '', (string) $item['mobile']) : '';
+
+            if (!$isSelf && empty($familyMemberId)) {
+                $primaryMobile = preg_replace('/\D+/', '', (string) ($customer->mobile ?? ''));
+                if (($inputMobile !== '' && $primaryMobile !== '' && $inputMobile === $primaryMobile)
+                    || ($inputName !== '' && strcasecmp($inputName, (string) $customer->name) === 0)) {
+                    $isSelf = true;
+                } elseif ($inputId !== null && $familyMembers->has($inputId) && ($inputMobile === '' && $inputName === '')) {
+                    $familyMemberId = $inputId;
+                } else {
+                    $matchedFm = $familyMembers->first(function (FamilyMember $fm) use ($inputId, $inputMobile, $inputName) {
+                        if ($inputId !== null && (int) $fm->id === $inputId) {
+                            return true;
+                        }
+                        $fmMobile = preg_replace('/\D+/', '', (string) ($fm->mobile ?? ''));
+                        if ($inputMobile !== '' && $fmMobile !== '' && $fmMobile === $inputMobile) {
+                            return true;
+                        }
+                        return $inputName !== '' && strcasecmp(trim((string) $fm->name), $inputName) === 0;
+                    });
+
+                    if ($matchedFm) {
+                        $familyMemberId = $matchedFm->id;
+                    } elseif ($inputId !== null && $inputId === (int) $customer->id) {
+                        $isSelf = true;
+                    }
+                }
+            }
+
+            if ($isSelf) {
+                if ($seenSelf) {
+                    throw ValidationException::withMessages([
+                        "attendees.{$index}" => ['Primary member can only be selected once.'],
+                    ]);
+                }
+                $seenSelf = true;
+                $familyMemberId = null;
+                $memberName = $customer->name;
+                $relationship = 'Self';
+                $defaultPersonType = 'adult';
+            } else {
+                if (empty($familyMemberId) || !$familyMembers->has((int) $familyMemberId)) {
+                    throw ValidationException::withMessages([
+                        "attendees.{$index}.family_member_id" => ['Selected family member does not belong to your family profile.'],
+                    ]);
+                }
+
+                $familyMemberId = (int) $familyMemberId;
+                if (in_array($familyMemberId, $seenFamilyIds, true)) {
+                    throw ValidationException::withMessages([
+                        "attendees.{$index}.family_member_id" => ['Duplicate family member selection is not allowed.'],
+                    ]);
+                }
+                $seenFamilyIds[] = $familyMemberId;
+
+                $fm = $familyMembers->get($familyMemberId);
+                $memberName = $fm->name;
+                $relationship = $fm->relationship ?? 'Family';
+                $defaultPersonType = ($fm->date_of_birth && Carbon::parse($fm->date_of_birth)->age < 18)
+                    ? 'child'
+                    : 'adult';
+            }
+
+            $personType = in_array($item['person_type'] ?? null, ['adult', 'child'], true)
+                ? $item['person_type']
+                : $defaultPersonType;
+
+            if ($personType === 'child') {
+                $childrenCount++;
+            } else {
+                $adultsCount++;
+            }
+
+            $breakfast = $programme->has_breakfast && filter_var($item['breakfast'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $lunch = $programme->has_lunch && filter_var($item['lunch'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $snacks = $programme->has_snacks && filter_var($item['snacks'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $dinner = $programme->has_dinner && filter_var($item['dinner'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $jainFood = $programme->jain_food_available && filter_var($item['jain_food'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $preSunsetMeal = $programme->pre_sunset_meal_available && filter_var($item['pre_sunset_meal'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+            if ($breakfast) {
+                $breakfastCount++;
+            }
+            if ($lunch) {
+                $lunchCount++;
+            }
+            if ($snacks) {
+                $snacksCount++;
+            }
+            if ($dinner) {
+                $dinnerCount++;
+            }
+            if ($jainFood) {
+                $jainCount++;
+            }
+            if ($preSunsetMeal) {
+                $preSunsetCount++;
+            }
+
+            $requestedOptionKey = isset($item['transport_option_key']) && trim((string) $item['transport_option_key']) !== ''
+                ? trim((string) $item['transport_option_key'])
+                : null;
+            $matchedTransportOption = $requestedOptionKey ? $transportOptionsMap->get($requestedOptionKey) : null;
+
+            if ($matchedTransportOption) {
+                $transportPref = ($matchedTransportOption['mode'] ?? 'self') === 'mmlp' ? 'mmlp' : 'self';
+                $resolvedOptionKey = $matchedTransportOption['key'];
+            } else {
+                $requestedTransport = $item['transport_preference'] ?? $requestedOptionKey;
+                if ($programme->transport_mode === 'self') {
+                    $transportPref = 'self';
+                } elseif ($programme->transport_mode === 'mmlp') {
+                    $transportPref = 'mmlp';
+                } else {
+                    $transportPref = $requestedTransport === 'mmlp' ? 'mmlp' : 'self';
+                }
+                $resolvedOptionKey = $requestedOptionKey ?? $transportPref;
+            }
+
+            if ($transportPref === 'mmlp') {
+                $mmlpCount++;
+            }
+
+            $rows[] = [
+                'customer_id' => $customer->id,
+                'family_member_id' => $familyMemberId,
+                'member_name' => $memberName,
+                'relationship' => $relationship,
+                'person_type' => $personType,
+                'breakfast' => $breakfast,
+                'lunch' => $lunch,
+                'snacks' => $snacks,
+                'dinner' => $dinner,
+                'jain_food' => $jainFood,
+                'pre_sunset_meal' => $preSunsetMeal,
+                'transport_preference' => $transportPref,
+                'transport_option_key' => $resolvedOptionKey,
+            ];
+        }
+
+        if (empty($rows)) {
+            throw ValidationException::withMessages([
+                'attendees' => ['Please select at least 1 family member (or yourself) as attending.'],
+            ]);
+        }
+
+        $derived = [
+            'adults_count' => $adultsCount,
+            'children_count' => $childrenCount,
+            'breakfast_count' => $breakfastCount,
+            'lunch_count' => $lunchCount,
+            'snacks_count' => $snacksCount,
+            'dinner_count' => $dinnerCount,
+            'jain_meals_count' => $jainCount,
+            'pre_sunset_meals_count' => $preSunsetCount,
+            'transport_preference' => $mmlpCount > 0 ? 'mmlp' : 'self',
+            'mmlp_transport_count' => $mmlpCount,
+        ];
+
+        return [$rows, $derived];
     }
 
     /**

@@ -21,6 +21,7 @@ class AdminManagementController extends Controller
         'village' => 'Village',
         'event' => 'Event',
         'event_registrations' => 'Event Registration',
+        'greeting_templates' => 'Greeting Templates',
         'news' => 'News',
         'support' => 'Support',
         'committee' => 'Committee',
@@ -34,7 +35,7 @@ class AdminManagementController extends Controller
         'qrcode' => 'Qrcode',
         'helpline' => 'Helpline',
     ];
-    
+
     // Define available customer fields
     private $availableCustomerFields = [
         'name' => 'Name',
@@ -67,7 +68,7 @@ class AdminManagementController extends Controller
         'native_place' => 'Native Place',
         'status' => 'Status'
     ];
-    
+
     // Define restricted customer fields (only accessible by superadmins)
     private $restrictedCustomerFields = [
         'email' => 'Email',
@@ -83,7 +84,7 @@ class AdminManagementController extends Controller
         'hobbies' => 'Hobbies',
         'native_place' => 'Native Place'
     ];
-    
+
     /**
      * Filter out restricted fields for non-superadmins
      */
@@ -92,7 +93,7 @@ class AdminManagementController extends Controller
         // Since this controller is only accessible by superadmins, all fields are available
         return $this->availableCustomerFields;
     }
-    
+
     /**
      * Display a listing of the Admins. (Used by Super Admin)
      */
@@ -129,13 +130,13 @@ class AdminManagementController extends Controller
             'customer_field_permissions' => ['array'],
             'customer_field_permissions.*' => ['string', 'in:' . implode(',', array_keys($this->availableCustomerFields))],
         ]);
-        
+
         // Handle image upload
         $imagePath = null;
         if ($request->hasFile('image')) {
             $imagePath = $request->file('image')->store('admin_images', 'public');
         }
-        
+
         $admin = Admin::create([
             'name' => $request->name,
             'email' => $request->email,
@@ -147,7 +148,7 @@ class AdminManagementController extends Controller
         ]);
 
         return redirect()->route('superadmin.admins.index')
-                         ->with('status', 'New Admin ('.$admin->name.') created successfully.');
+            ->with('status', 'New Admin (' . $admin->name . ') created successfully.');
     }
 
     /**
@@ -168,7 +169,7 @@ class AdminManagementController extends Controller
     {
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:admins,email,'.$admin->id],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:admins,email,' . $admin->id],
             'company_name' => ['required', 'string', 'max:255'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
             'sidebar_permissions' => ['array'],
@@ -184,7 +185,7 @@ class AdminManagementController extends Controller
             if ($admin->image && Storage::exists('public/' . $admin->image)) {
                 Storage::delete('public/' . $admin->image);
             }
-            
+
             // Store new image
             $imagePath = $request->file('image')->store('admin_images', 'public');
         }
@@ -200,14 +201,14 @@ class AdminManagementController extends Controller
         $admin->update([
             'sidebar_permissions' => $request->sidebar_permissions ?? array_keys($this->availableSidebarItems),
         ]);
-        
+
         // Update customer field permissions
         $admin->update([
             'customer_field_permissions' => $request->customer_field_permissions ?? array_keys($this->availableCustomerFields),
         ]);
 
         return redirect()->route('superadmin.admins.index')
-                         ->with('status', 'Admin ('.$admin->name.') updated successfully.');
+            ->with('status', 'Admin (' . $admin->name . ') updated successfully.');
     }
 
     /**
@@ -219,6 +220,6 @@ class AdminManagementController extends Controller
         $admin->delete();
 
         return redirect()->route('superadmin.admins.index')
-                         ->with('status', 'Admin ('.$adminName.') deleted successfully.');
+            ->with('status', 'Admin (' . $adminName . ') deleted successfully.');
     }
 }

@@ -68,6 +68,11 @@ class EventProgrammeRegistration extends Model
         return $this->belongsTo(Customer::class, 'customer_id');
     }
 
+    public function members()
+    {
+        return $this->hasMany(EventProgrammeRegistrationMember::class, 'event_programme_registration_id');
+    }
+
     public function getPaymentScreenshotUrlAttribute(): ?string
     {
         return $this->payment_screenshot ? asset('storage/' . $this->payment_screenshot) : null;

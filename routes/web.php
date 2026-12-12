@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\CommitteePersonController;
 use App\Http\Controllers\Admin\EventController;
 use App\Http\Controllers\Admin\EventProgrammeController;
 use App\Http\Controllers\Admin\GalleryItemController;
+use App\Http\Controllers\Admin\GreetingTemplateController;
 use App\Http\Controllers\Admin\NewsController;
 use App\Http\Controllers\Admin\NoticeController;
 use App\Http\Controllers\Admin\PollController;
@@ -287,6 +288,12 @@ Route::prefix('admin')->middleware(['committee.member.auth'])->group(function ()
     // Polls Routes
     Route::resource('polls', PollController::class)->names('admin.polls');
     Route::post('polls/{poll}/toggle-active', [PollController::class, 'toggleActive'])->name('admin.polls.toggle-active');
+
+    // Birthday & Anniversary Greeting Templates
+    Route::resource('greeting-templates', GreetingTemplateController::class)
+        ->except(['show'])
+        ->names('admin.greeting-templates')
+        ->parameters(['greeting-templates' => 'greetingTemplate']);
 });
 
 // Home route

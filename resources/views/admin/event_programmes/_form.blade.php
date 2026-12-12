@@ -1,6 +1,16 @@
 @php
     $editing = isset($eventProgramme);
     $isPaidOld = old('is_paid', $editing ? ($eventProgramme->is_paid ? '1' : '0') : '0');
+    $transportOptionsOld = old('transport_options', $editing ? ($eventProgramme->transport_options ?? []) : []);
+    $transportOptionsSeed = collect(is_array($transportOptionsOld) ? $transportOptionsOld : [])
+        ->values()
+        ->map(fn ($item) => [
+            'key' => is_array($item) ? (string) ($item['key'] ?? '') : '',
+            'label' => is_array($item) ? (string) ($item['label'] ?? '') : '',
+            'mode' => (is_array($item) && ($item['mode'] ?? 'mmlp') === 'self') ? 'self' : 'mmlp',
+            'details' => is_array($item) ? (string) ($item['details'] ?? '') : '',
+        ])
+        ->all();
 @endphp
 
 @if ($errors->any())
@@ -14,7 +24,17 @@
     </div>
 @endif
 
-<div class="space-y-6" x-data="{ isPaid: {{ $isPaidOld ? 'true' : 'false' }}, preSunset: {{ old('pre_sunset_meal_available', $editing && $eventProgramme->pre_sunset_meal_available ? 'true' : 'false') }} }">
+<div class="space-y-6" x-data='{
+    isPaid: {{ $isPaidOld ? "true" : "false" }},
+    preSunset: {{ old("pre_sunset_meal_available", $editing && $eventProgramme->pre_sunset_meal_available ? "true" : "false") }},
+    transportOptions: @json($transportOptionsSeed),
+    addTransportOption() {
+        this.transportOptions.push({ key: "", label: "", mode: "mmlp", details: "" });
+    },
+    removeTransportOption(idx) {
+        this.transportOptions.splice(idx, 1);
+    }
+}'>
     {{-- 1. Basic Programme Information --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <h3 class="text-lg font-semibold text-gray-800 mb-4 pb-2 border-b border-gray-100">1. Programme Details</h3>
@@ -168,6 +188,59 @@
                        placeholder="e.g. Bus departs from MMLP Bhavan at 7:00 AM"
                        value="{{ old('transport_details', $editing ? $eventProgramme->transport_details : '') }}"
                        class="w-full px-3.5 py-2 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+            </div>
+
+            <div class="md:col-span-2 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+                    <div>
+                        <div class="text-sm font-semibold text-gray-800">Custom Transport Arrangements</div>
+                        <p class="text-xs text-gray-500">Click "Add New" to add specific buses, routes, pickup points, or custom travel options shown in the API &amp; reports.</p>
+                    </div>
+                    <button type="button" @click="addTransportOption()"
+                            class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm shrink-0">
+                        + Add New
+                    </button>
+                </div>
+
+                <template x-if="transportOptions.length === 0">
+                    <div class="text-xs text-gray-500 italic">
+                        No custom transport options added yet. Default options based on "Transport Arrangements" above will be used.
+                    </div>
+                </template>
+
+                <div class="space-y-3" x-show="transportOptions.length > 0">
+                    <template x-for="(opt, idx) in transportOptions" :key="idx">
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-start bg-white p-3 rounded-lg border border-gray-200">
+                            <input type="hidden" :name="`transport_options[${idx}][key]`" x-model="opt.key">
+                            <div class="md:col-span-4">
+                                <label class="block text-[11px] font-medium text-gray-600 mb-1">Transport Option Name</label>
+                                <input type="text" :name="`transport_options[${idx}][label]`" x-model="opt.label"
+                                       placeholder="e.g. AC Bus - Dadar (7:00 AM)"
+                                       class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div class="md:col-span-3">
+                                <label class="block text-[11px] font-medium text-gray-600 mb-1">Type</label>
+                                <select :name="`transport_options[${idx}][mode]`" x-model="opt.mode"
+                                        class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                                    <option value="mmlp">MMLP Provided</option>
+                                    <option value="self">Self-arranged</option>
+                                </select>
+                            </div>
+                            <div class="md:col-span-4">
+                                <label class="block text-[11px] font-medium text-gray-600 mb-1">Pickup / Route Details (Optional)</label>
+                                <input type="text" :name="`transport_options[${idx}][details]`" x-model="opt.details"
+                                       placeholder="e.g. Outside Dadar TT Circle"
+                                       class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div class="md:col-span-1 flex md:justify-end pt-5">
+                                <button type="button" @click="removeTransportOption(idx)"
+                                        class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100">
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
             </div>
 
             <div>

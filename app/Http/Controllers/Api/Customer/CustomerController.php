@@ -25,6 +25,8 @@ use App\Models\SupportCategory;
 use App\Models\QrCode;
 use App\Models\EventProgramme;
 use App\Models\EventProgrammeRegistration;
+use App\Models\GreetingTemplate;
+use App\Models\Notification;
 use App\Services\EventProgrammeRegistrationService;
 use App\Services\RealTimeNotificationService;
 use Carbon\Carbon;
@@ -399,6 +401,9 @@ class CustomerController extends Controller
             'banner_added' => 'New Banner Added',
             'birthday_today' => 'Today is Birthday',
             'anniversary_today' => 'Today is Anniversary',
+            'birthday_wish' => 'Birthday Wish',
+            'anniversary_wish' => 'Anniversary Wish',
+            'custom_wish' => 'Greeting Wish',
         ];
 
         return $titles[$type] ?? ucfirst(str_replace('_', ' ', $type));
@@ -1711,6 +1716,12 @@ class CustomerController extends Controller
         $todayDay = $today->day;
         $todayCount = 0;
 
+        $birthdayTemplates = GreetingTemplate::where('admin_id', $customer->admin_id)
+            ->active()
+            ->whereIn('type', ['birthday', 'custom'])
+            ->orderBy('id')
+            ->get();
+
         $monthNames = [
             1 => 'January',
             2 => 'February',
@@ -1733,13 +1744,19 @@ class CustomerController extends Controller
         }
 
         // 2. Format dates, append contextual keys, filter, and sort
-        $processedBirthdays = $allBirthdays->map(function ($item) use ($todayMonth, $todayDay, &$todayCount, $monthNames, $today) {
+        $processedBirthdays = $allBirthdays->map(function ($item) use ($todayMonth, $todayDay, &$todayCount, $monthNames, $today, $birthdayTemplates) {
             $dob = \Carbon\Carbon::parse($item->date_of_birth);
 
             // Check if the birthday is exactly TODAY
             if ($dob->month === $todayMonth && $dob->day === $todayDay) {
                 $todayCount++;
                 $item->is_birthday_today = true;
+                $item->rendered_templates = $birthdayTemplates->map(fn(GreetingTemplate $tpl) => [
+                    'template_id' => $tpl->id,
+                    'type' => $tpl->type,
+                    'title' => $tpl->title,
+                    'rendered_message' => $tpl->renderForRecipient($item->name, $today->format('d M Y')),
+                ])->values();
             } else {
                 $item->is_birthday_today = false;
             }
@@ -1789,6 +1806,7 @@ class CustomerController extends Controller
         return response()->json([
             'status' => 'success',
             'today_count' => $todayCount,
+            'templates' => $birthdayTemplates,
             'data' => $finalData
         ]);
     }
@@ -1819,6 +1837,12 @@ class CustomerController extends Controller
         $todayDay = $today->day;
         $todayCount = 0;
 
+        $anniversaryTemplates = GreetingTemplate::where('admin_id', $customer->admin_id)
+            ->active()
+            ->whereIn('type', ['anniversary', 'custom'])
+            ->orderBy('id')
+            ->get();
+
         // Array to map month numbers to their full text names
         $monthNames = [
             1 => 'January',
@@ -1842,13 +1866,19 @@ class CustomerController extends Controller
         }
 
         // 2. Format dates, append contextual keys, filter, and sort
-        $processedAnniversaries = $allAnniversaries->map(function ($item) use ($todayMonth, $todayDay, &$todayCount, $monthNames, $today) {
+        $processedAnniversaries = $allAnniversaries->map(function ($item) use ($todayMonth, $todayDay, &$todayCount, $monthNames, $today, $anniversaryTemplates) {
             $anniversaryDate = \Carbon\Carbon::parse($item->anniversary_date);
 
             // Check if the anniversary is exactly TODAY
             if ($anniversaryDate->month === $todayMonth && $anniversaryDate->day === $todayDay) {
                 $todayCount++;
                 $item->is_anniversary_today = true;
+                $item->rendered_templates = $anniversaryTemplates->map(fn(GreetingTemplate $tpl) => [
+                    'template_id' => $tpl->id,
+                    'type' => $tpl->type,
+                    'title' => $tpl->title,
+                    'rendered_message' => $tpl->renderForRecipient($item->name, $today->format('d M Y')),
+                ])->values();
             } else {
                 $item->is_anniversary_today = false;
             }
@@ -1898,7 +1928,315 @@ class CustomerController extends Controller
         return response()->json([
             'status' => 'success',
             'today_count' => $todayCount, // Total count for dashboard badges
+            'templates' => $anniversaryTemplates,
             'data' => $finalData
+        ]);
+    }
+
+    /**
+     * Get admin-created birthday/anniversary/custom templates along with today's celebrants
+     * and pre-rendered messages containing each celebrant's name.
+     */
+    public function greetingTemplates(Request $request)
+    {
+        $customer = Auth::guard('sanctum')->user();
+
+        if (!$customer || !$customer->admin_id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid customer data.',
+            ], 400);
+        }
+
+        $validated = $request->validate([
+            'type' => 'nullable|in:birthday,anniversary,custom',
+        ]);
+
+        $typeFilter = $validated['type'] ?? null;
+
+        $templateQuery = GreetingTemplate::where('admin_id', $customer->admin_id)
+            ->active()
+            ->orderBy('type')
+            ->orderBy('id');
+
+        if ($typeFilter) {
+            $templateQuery->where('type', $typeFilter);
+        }
+
+        $templates = $templateQuery->get();
+
+        $today = Carbon::now();
+        $dateText = $today->format('d M Y');
+
+        $members = Customer::primaryMembers()
+            ->where('admin_id', $customer->admin_id)
+            ->select('id', 'name', 'mobile', 'image', 'date_of_birth', 'anniversary_date')
+            ->get();
+
+        $birthdayTemplates = $templates->whereIn('type', ['birthday', 'custom'])->values();
+        $anniversaryTemplates = $templates->whereIn('type', ['anniversary', 'custom'])->values();
+
+        $todayBirthdays = $members->filter(
+            fn(Customer $m) => $m->date_of_birth && $m->date_of_birth->month === $today->month && $m->date_of_birth->day === $today->day
+        )->map(function (Customer $m) use ($birthdayTemplates, $dateText) {
+            return [
+                'id' => $m->id,
+                'name' => $m->name,
+                'mobile' => $m->mobile,
+                'image_url' => $m->image_url,
+                'date_of_birth' => $m->date_of_birth?->format('Y-m-d'),
+                'rendered_templates' => $birthdayTemplates->map(fn(GreetingTemplate $tpl) => [
+                    'template_id' => $tpl->id,
+                    'type' => $tpl->type,
+                    'title' => $tpl->title,
+                    'rendered_message' => $tpl->renderForRecipient($m->name, $dateText),
+                ])->values(),
+            ];
+        })->values();
+
+        $todayAnniversaries = $members->filter(
+            fn(Customer $m) => $m->anniversary_date && $m->anniversary_date->month === $today->month && $m->anniversary_date->day === $today->day
+        )->map(function (Customer $m) use ($anniversaryTemplates, $dateText) {
+            return [
+                'id' => $m->id,
+                'name' => $m->name,
+                'mobile' => $m->mobile,
+                'image_url' => $m->image_url,
+                'anniversary_date' => $m->anniversary_date?->format('Y-m-d'),
+                'rendered_templates' => $anniversaryTemplates->map(fn(GreetingTemplate $tpl) => [
+                    'template_id' => $tpl->id,
+                    'type' => $tpl->type,
+                    'title' => $tpl->title,
+                    'rendered_message' => $tpl->renderForRecipient($m->name, $dateText),
+                ])->values(),
+            ];
+        })->values();
+
+        $isViewer = $customer->isFamilyViewer();
+
+        return response()->json([
+            'status' => 'success',
+            'is_read_only' => $isViewer,
+            'can_send_wish' => !$isViewer,
+            'data' => [
+                'templates' => $templates->values(),
+                'today_birthdays' => $todayBirthdays,
+                'today_anniversaries' => $todayAnniversaries,
+            ],
+        ]);
+    }
+
+    /**
+     * Fetch active templates pre-rendered for a specific member ({memberId}), optionally filtered by type or custom name.
+     */
+    public function greetingTemplatesForMember(Request $request, int $memberId)
+    {
+        $customer = Auth::guard('sanctum')->user();
+
+        if (!$customer || !$customer->admin_id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid customer data.',
+            ], 400);
+        }
+
+        $validated = $request->validate([
+            'type' => 'nullable|in:birthday,anniversary,custom',
+            'name' => 'nullable|string|max:150',
+        ]);
+
+        $member = Customer::primaryMembers()
+            ->where('id', $memberId)
+            ->where('admin_id', $customer->admin_id)
+            ->select('id', 'name', 'mobile', 'image', 'date_of_birth', 'anniversary_date')
+            ->first();
+
+        if (!$member) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Member not found.',
+            ], 404);
+        }
+
+        $typeFilter = $validated['type'] ?? null;
+        $displayName = !empty($validated['name']) ? trim((string) $validated['name']) : $member->name;
+
+        $templateQuery = GreetingTemplate::where('admin_id', $customer->admin_id)
+            ->active()
+            ->orderBy('type')
+            ->orderBy('id');
+
+        if ($typeFilter) {
+            $templateQuery->where('type', $typeFilter);
+        }
+
+        $today = Carbon::now();
+        $dateText = $today->format('d M Y');
+
+        $templates = $templateQuery->get()->map(function (GreetingTemplate $tpl) use ($displayName, $dateText) {
+            return [
+                'id' => $tpl->id,
+                'type' => $tpl->type,
+                'title' => $tpl->title,
+                'message' => $tpl->message,
+                'rendered_message' => $tpl->renderForRecipient($displayName, $dateText),
+            ];
+        })->values();
+
+        $isBirthdayToday = (bool) ($member->date_of_birth
+            && $member->date_of_birth->month === $today->month
+            && $member->date_of_birth->day === $today->day);
+
+        $isAnniversaryToday = (bool) ($member->anniversary_date
+            && $member->anniversary_date->month === $today->month
+            && $member->anniversary_date->day === $today->day);
+
+        $isViewer = $customer->isFamilyViewer();
+
+        return response()->json([
+            'status' => 'success',
+            'is_read_only' => $isViewer,
+            'can_send_wish' => !$isViewer,
+            'data' => [
+                'member' => [
+                    'id' => $member->id,
+                    'name' => $member->name,
+                    'display_name' => $displayName,
+                    'mobile' => $member->mobile,
+                    'image_url' => $member->image_url,
+                    'date_of_birth' => $member->date_of_birth?->format('Y-m-d'),
+                    'anniversary_date' => $member->anniversary_date?->format('Y-m-d'),
+                    'is_birthday_today' => $isBirthdayToday,
+                    'is_anniversary_today' => $isAnniversaryToday,
+                ],
+                'templates' => $templates,
+            ],
+        ]);
+    }
+
+    /**
+     * Route wrapper allowing frontend apps to POST directly to /greeting-templates/{memberId}.
+     */
+    public function sendGreetingWishForMember(Request $request, int $memberId)
+    {
+        $request->merge(['recipient_customer_id' => $memberId]);
+
+        return $this->sendGreetingWish($request);
+    }
+
+    /**
+     * Compose and send a birthday/anniversary/custom wish using an admin template or a custom message,
+     * automatically personalizing it with the recipient's name.
+     */
+    public function sendGreetingWish(Request $request)
+    {
+        $customer = Auth::guard('sanctum')->user();
+
+        if (!$customer || !$customer->admin_id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid customer data.',
+            ], 400);
+        }
+
+        if ($customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('send birthday or anniversary wishes');
+        }
+
+        $validated = $request->validate([
+            'recipient_customer_id' => 'required|integer',
+            'type' => 'nullable|in:birthday,anniversary,custom',
+            'template_id' => 'nullable|integer',
+            'custom_message' => 'nullable|string|max:1000',
+            'message' => 'nullable|string|max:1000',
+            'name' => 'nullable|string|max:150',
+        ]);
+
+        $recipient = Customer::primaryMembers()
+            ->where('id', (int) $validated['recipient_customer_id'])
+            ->where('admin_id', $customer->admin_id)
+            ->first();
+
+        if (!$recipient) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Recipient member not found.',
+            ], 404);
+        }
+
+        $customMessage = trim((string) ($validated['custom_message'] ?? ($validated['message'] ?? '')));
+        $template = null;
+
+        if (!empty($validated['template_id'])) {
+            $template = GreetingTemplate::where('id', (int) $validated['template_id'])
+                ->where('admin_id', $customer->admin_id)
+                ->active()
+                ->first();
+
+            if (!$template) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Greeting template not found or inactive.',
+                ], 404);
+            }
+        }
+
+        if (!$template && $customMessage === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Please select a template_id or write a message.',
+            ], 422);
+        }
+
+        $wishType = $validated['type'] ?? ($template?->type ?? 'custom');
+        $displayName = !empty($validated['name']) ? trim((string) $validated['name']) : $recipient->name;
+        $dateText = Carbon::now()->format('d M Y');
+        $rawText = $customMessage !== '' ? $customMessage : $template->message;
+        $renderedMessage = GreetingTemplate::renderMessage($rawText, $displayName, $dateText, true);
+
+        $notificationType = $wishType . '_wish';
+        $fullNotificationMessage = $renderedMessage . ' — From ' . $customer->name;
+
+        Notification::create([
+            'customer_id' => $recipient->id,
+            'type' => $notificationType,
+            'message' => $fullNotificationMessage,
+            'related_id' => $customer->id,
+            'related_type' => 'customer',
+        ]);
+
+        try {
+            app(RealTimeNotificationService::class)->sendRealTimeNotification(
+                $recipient->id,
+                $notificationType,
+                $fullNotificationMessage,
+                [
+                    'sender_id' => $customer->id,
+                    'sender_name' => $customer->name,
+                    'template_id' => $template?->id,
+                ]
+            );
+        } catch (\Throwable $e) {
+            // Do not fail API wish response if Firebase push is not configured
+        }
+
+        $cleanMobile = preg_replace('/\D+/', '', (string) ($recipient->mobile ?? ''));
+        $whatsappUrl = $cleanMobile
+            ? 'https://wa.me/' . (strlen($cleanMobile) === 10 ? '91' . $cleanMobile : $cleanMobile) . '?text=' . rawurlencode($renderedMessage)
+            : null;
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Wish message prepared and sent successfully.',
+            'data' => [
+                'recipient_customer_id' => $recipient->id,
+                'recipient_name' => $displayName,
+                'sender_name' => $customer->name,
+                'type' => $wishType,
+                'template_id' => $template?->id,
+                'rendered_message' => $renderedMessage,
+                'whatsapp_share_url' => $whatsappUrl,
+            ],
         ]);
     }
 
@@ -2256,12 +2594,17 @@ class CustomerController extends Controller
         $today = Carbon::today()->format('Y-m-d');
         $perPage = min(50, max(1, (int) $request->input('per_page', 10)));
 
+        $primaryCustomer = $isViewer
+            ? (Customer::find($effectiveCustomerId) ?? $customer)
+            : $customer;
+        $familyMembers = FamilyMember::where('customer_id', $effectiveCustomerId)->get();
+
         $upcomingPaginator = EventProgramme::where('admin_id', $customer->admin_id)
             ->where('status', 'active')
             ->whereDate('programme_date', '>=', $today)
             ->with([
                 'registrations' => function ($query) use ($effectiveCustomerId) {
-                    $query->where('customer_id', $effectiveCustomerId);
+                    $query->where('customer_id', $effectiveCustomerId)->with('members');
                 }
             ])
             ->orderBy('programme_date', 'asc')
@@ -2272,18 +2615,18 @@ class CustomerController extends Controller
             ->whereDate('programme_date', '<', $today)
             ->with([
                 'registrations' => function ($query) use ($effectiveCustomerId) {
-                    $query->where('customer_id', $effectiveCustomerId);
+                    $query->where('customer_id', $effectiveCustomerId)->with('members');
                 }
             ])
             ->orderBy('programme_date', 'desc')
             ->paginate($perPage, ['*'], 'past_page');
 
         $upcoming = collect($upcomingPaginator->items())
-            ->map(fn(EventProgramme $p) => $this->formatEventProgramme($p, $isViewer))
+            ->map(fn(EventProgramme $p) => $this->formatEventProgramme($p, $isViewer, $primaryCustomer, $familyMembers))
             ->values();
 
         $past = collect($pastPaginator->items())
-            ->map(fn(EventProgramme $p) => $this->formatEventProgramme($p, $isViewer))
+            ->map(fn(EventProgramme $p) => $this->formatEventProgramme($p, $isViewer, $primaryCustomer, $familyMembers))
             ->values();
 
         return response()->json([
@@ -2323,13 +2666,19 @@ class CustomerController extends Controller
         }
 
         $effectiveCustomerId = $customer->effectiveCustomerId();
+        $isViewer = $customer->isFamilyViewer();
+
+        $primaryCustomer = $isViewer
+            ? (Customer::find($effectiveCustomerId) ?? $customer)
+            : $customer;
+        $familyMembers = FamilyMember::where('customer_id', $effectiveCustomerId)->get();
 
         $programme = EventProgramme::where('id', $id)
             ->where('admin_id', $customer->admin_id)
             ->where('status', 'active')
             ->with([
                 'registrations' => function ($query) use ($effectiveCustomerId) {
-                    $query->where('customer_id', $effectiveCustomerId);
+                    $query->where('customer_id', $effectiveCustomerId)->with('members');
                 }
             ])
             ->first();
@@ -2343,8 +2692,8 @@ class CustomerController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'is_read_only' => $customer->isFamilyViewer(),
-            'data' => $this->formatEventProgramme($programme, $customer->isFamilyViewer()),
+            'is_read_only' => $isViewer,
+            'data' => $this->formatEventProgramme($programme, $isViewer, $primaryCustomer, $familyMembers),
         ]);
     }
 
@@ -2422,21 +2771,50 @@ class CustomerController extends Controller
             ]);
         }
 
-        $validated = $request->validate([
-            'adults_count' => 'required|integer|min:0',
-            'children_count' => 'required|integer|min:0',
-            'jain_meals_count' => 'nullable|integer|min:0',
-            'pre_sunset_meals_count' => 'nullable|integer|min:0',
-            'breakfast_count' => 'nullable|integer|min:0',
-            'lunch_count' => 'nullable|integer|min:0',
-            'dinner_count' => 'nullable|integer|min:0',
-            'snacks_count' => 'nullable|integer|min:0',
-            'transport_preference' => 'nullable|in:mmlp,self',
-            'mmlp_transport_count' => 'nullable|integer|min:0',
-            'payment_reference' => 'nullable|string|max:120',
-            'payment_screenshot' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
-            'notes' => 'nullable|string|max:1000',
-        ]);
+        if ($request->has('attendees')) {
+            $validated = $request->validate([
+                'attendees' => 'required|array|min:1',
+                'attendees.*.is_self' => 'nullable|boolean',
+                'attendees.*.id' => 'nullable|integer',
+                'attendees.*.family_member_id' => 'nullable|integer',
+                'attendees.*.name' => 'nullable|string|max:150',
+                'attendees.*.mobile' => 'nullable|string|max:30',
+                'attendees.*.attending' => 'nullable|boolean',
+                'attendees.*.person_type' => 'nullable|in:adult,child',
+                'attendees.*.breakfast' => 'nullable|boolean',
+                'attendees.*.lunch' => 'nullable|boolean',
+                'attendees.*.snacks' => 'nullable|boolean',
+                'attendees.*.dinner' => 'nullable|boolean',
+                'attendees.*.jain_food' => 'nullable|boolean',
+                'attendees.*.pre_sunset_meal' => 'nullable|boolean',
+                'attendees.*.transport_preference' => 'nullable|in:mmlp,self',
+                'attendees.*.transport_option_key' => 'nullable|string|max:50',
+                'payment_reference' => 'nullable|string|max:120',
+                'payment_screenshot' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+                'notes' => 'nullable|string|max:1000',
+            ]);
+        } else {
+            $validated = $request->validate([
+                'adults_count' => 'required|integer|min:0',
+                'children_count' => 'required|integer|min:0',
+                'jain_meals_count' => 'nullable|integer|min:0',
+                'pre_sunset_meals_count' => 'nullable|integer|min:0',
+                'breakfast_count' => 'nullable|integer|min:0',
+                'lunch_count' => 'nullable|integer|min:0',
+                'dinner_count' => 'nullable|integer|min:0',
+                'snacks_count' => 'nullable|integer|min:0',
+                'transport_preference' => 'nullable|in:mmlp,self',
+                'mmlp_transport_count' => 'nullable|integer|min:0',
+                'payment_reference' => 'nullable|string|max:120',
+                'payment_screenshot' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+                'notes' => 'nullable|string|max:1000',
+            ]);
+        }
+
+        $existingRegistration = EventProgrammeRegistration::where('event_programme_id', $programme->id)
+            ->where('customer_id', $customer->id)
+            ->first();
+        $isUpdatingConfirmed = $existingRegistration && $existingRegistration->status === 'confirmed';
 
         $validated['status'] = 'confirmed';
 
@@ -2450,8 +2828,102 @@ class CustomerController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Event registration saved successfully.',
+            'message' => $isUpdatingConfirmed
+                ? $customer->name . ' Event registration updated successfully.'
+                : $customer->name . ' Event registration successfully.',
             'data' => $registration,
+        ]);
+    }
+
+    /**
+     * Submit or update payment proof (payment_reference / payment_screenshot) and notes
+     * for an existing confirmed registration (primary member only).
+     */
+    public function updateEventProgrammePayment(Request $request, int $id)
+    {
+        $customer = Auth::guard('sanctum')->user();
+
+        if (!$customer || !$customer->admin_id) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid customer data.',
+            ], 400);
+        }
+
+        if ($customer->isFamilyViewer()) {
+            return $this->familyViewerForbidden('submit or update event payments');
+        }
+
+        $programme = EventProgramme::where('id', $id)
+            ->where('admin_id', $customer->admin_id)
+            ->where('status', 'active')
+            ->first();
+
+        if (!$programme) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Event programme not found or access denied.',
+            ], 404);
+        }
+
+        if (!$programme->is_registration_open) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Modifications are locked after ' . $programme->last_confirmation_date?->format('Y-m-d') . '. Please contact the coordinator (' . $programme->coordinator_name . ': ' . $programme->coordinator_contact . ').',
+            ], 403);
+        }
+
+        $registration = EventProgrammeRegistration::where('event_programme_id', $programme->id)
+            ->where('customer_id', $customer->id)
+            ->where('status', 'confirmed')
+            ->first();
+
+        if (!$registration) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Please confirm/accept your event registration before updating payment details.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'payment_reference' => 'nullable|string|max:120',
+            'payment_screenshot' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        if (
+            !$request->hasFile('payment_screenshot')
+            && !$request->exists('payment_reference')
+            && !$request->exists('notes')
+        ) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Please provide payment_reference, payment_screenshot, or notes.',
+            ], 422);
+        }
+
+        if (
+            $programme->is_paid
+            && $registration->payment_status === 'paid'
+            && ($request->filled('payment_reference') || $request->hasFile('payment_screenshot'))
+        ) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Payment is already verified and locked.',
+            ], 422);
+        }
+
+        $updated = app(EventProgrammeRegistrationService::class)->updatePayment(
+            $programme,
+            $registration,
+            $validated,
+            $request->file('payment_screenshot')
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Event payment details updated successfully.',
+            'data' => $updated,
         ]);
     }
 
@@ -2519,9 +2991,24 @@ class CustomerController extends Controller
         ]);
     }
 
-    private function formatEventProgramme(EventProgramme $programme, bool $isViewer = false): array
-    {
+    private function formatEventProgramme(
+        EventProgramme $programme,
+        bool $isViewer = false,
+        ?Customer $primaryCustomer = null,
+        $familyMembers = null
+    ): array {
         $myRegistration = $programme->registrations->first();
+        $transportOptions = $programme->getTransportOptions();
+
+        $householdMembers = [];
+        if ($primaryCustomer) {
+            $householdMembers = $this->buildHouseholdMembersForProgramme(
+                $primaryCustomer,
+                collect($familyMembers ?? []),
+                $programme,
+                $myRegistration
+            );
+        }
 
         return [
             'id' => $programme->id,
@@ -2546,15 +3033,28 @@ class CustomerController extends Controller
                 'mode' => $programme->transport_mode,
                 'mode_label' => $programme->transport_mode_label,
                 'details' => $programme->transport_details,
+                'options' => $transportOptions,
+            ],
+            'available_options' => [
+                'breakfast' => (bool) $programme->has_breakfast,
+                'lunch' => (bool) $programme->has_lunch,
+                'snacks' => (bool) $programme->has_snacks,
+                'dinner' => (bool) $programme->has_dinner,
+                'jain_food' => (bool) $programme->jain_food_available,
+                'pre_sunset_meal' => (bool) $programme->pre_sunset_meal_available,
+                'transport_choices' => $transportOptions,
             ],
             'last_confirmation_date' => $programme->last_confirmation_date?->format('Y-m-d'),
             'is_registration_open' => $programme->is_registration_open,
+            'registration_stage' => $programme->registration_stage,
             'is_read_only' => $isViewer,
             'can_register' => !$isViewer && $programme->is_registration_open,
             'can_modify' => !$isViewer && $programme->is_registration_open,
             'can_accept' => !$isViewer && $programme->is_registration_open,
             'can_reject' => !$isViewer && $programme->is_registration_open,
             'registration_status' => $myRegistration?->status,
+            'payment_reference' => $myRegistration?->payment_reference,
+            'notes' => $myRegistration?->notes,
             'cancellation_policy' => $programme->cancellation_policy,
             'coordinator' => [
                 'name' => $programme->coordinator_name,
@@ -2566,11 +3066,90 @@ class CustomerController extends Controller
                 'fee_type' => $programme->fee_type,
                 'instructions' => $programme->payment_instructions,
                 'qr_image_url' => $programme->payment_qr_image_url,
+                'amount_due' => $myRegistration?->payment_amount,
+                'status' => $myRegistration?->payment_status ?? ($programme->is_paid ? 'pending' : 'not_required'),
+                'payment_reference' => $myRegistration?->payment_reference,
+                'payment_screenshot_url' => $myRegistration?->payment_screenshot_url,
+                'payment_remark' => $myRegistration?->payment_remark,
+                'payment_verified_at' => $myRegistration?->payment_verified_at?->toIso8601String(),
+                'can_update_payment' => !$isViewer
+                    && $programme->is_registration_open
+                    && (bool) $programme->is_paid
+                    && $myRegistration?->status === 'confirmed'
+                    && $myRegistration?->payment_status !== 'paid',
             ],
             'banner_image_url' => $programme->banner_image_url,
             'status' => $programme->status,
+            'household_members' => $householdMembers,
             'my_registration' => $myRegistration,
         ];
+    }
+
+    /**
+     * Build the primary member + added family members list with any saved selections.
+     */
+    private function buildHouseholdMembersForProgramme(
+        Customer $primaryCustomer,
+        \Illuminate\Support\Collection $familyMembers,
+        EventProgramme $programme,
+        ?EventProgrammeRegistration $registration
+    ): array {
+        $savedMembers = $registration?->members ?? collect();
+        $savedSelf = $savedMembers->firstWhere('family_member_id', null);
+        $savedByFamilyId = $savedMembers->whereNotNull('family_member_id')->keyBy('family_member_id');
+
+        $defaultTransport = $programme->transport_mode === 'mmlp' ? 'mmlp' : 'self';
+
+        $list = [
+            [
+                'id' => $primaryCustomer->id,
+                'customer_id' => $primaryCustomer->id,
+                'is_self' => true,
+                'family_member_id' => null,
+                'name' => $primaryCustomer->name,
+                'mobile' => $primaryCustomer->mobile,
+                'relationship' => 'Self',
+                'person_type' => $savedSelf?->person_type ?? 'adult',
+                'image_url' => $primaryCustomer->image_url,
+                'attending' => (bool) $savedSelf,
+                'breakfast' => (bool) ($savedSelf?->breakfast ?? false),
+                'lunch' => (bool) ($savedSelf?->lunch ?? false),
+                'snacks' => (bool) ($savedSelf?->snacks ?? false),
+                'dinner' => (bool) ($savedSelf?->dinner ?? false),
+                'jain_food' => (bool) ($savedSelf?->jain_food ?? false),
+                'pre_sunset_meal' => (bool) ($savedSelf?->pre_sunset_meal ?? false),
+                'transport_preference' => $savedSelf?->transport_preference ?? $defaultTransport,
+                'transport_option_key' => $savedSelf?->transport_option_key ?? $defaultTransport,
+            ],
+        ];
+
+        foreach ($familyMembers as $fm) {
+            $saved = $savedByFamilyId->get($fm->id);
+            $defaultType = ($fm->date_of_birth && Carbon::parse($fm->date_of_birth)->age < 18) ? 'child' : 'adult';
+
+            $list[] = [
+                'id' => $fm->id,
+                'customer_id' => $primaryCustomer->id,
+                'is_self' => false,
+                'family_member_id' => $fm->id,
+                'name' => $fm->name,
+                'mobile' => $fm->mobile,
+                'relationship' => $fm->relationship ?? 'Family',
+                'person_type' => $saved?->person_type ?? $defaultType,
+                'image_url' => Customer::resolveMediaUrl($fm->image),
+                'attending' => (bool) $saved,
+                'breakfast' => (bool) ($saved?->breakfast ?? false),
+                'lunch' => (bool) ($saved?->lunch ?? false),
+                'snacks' => (bool) ($saved?->snacks ?? false),
+                'dinner' => (bool) ($saved?->dinner ?? false),
+                'jain_food' => (bool) ($saved?->jain_food ?? false),
+                'pre_sunset_meal' => (bool) ($saved?->pre_sunset_meal ?? false),
+                'transport_preference' => $saved?->transport_preference ?? $defaultTransport,
+                'transport_option_key' => $saved?->transport_option_key ?? $defaultTransport,
+            ];
+        }
+
+        return $list;
     }
 
     /**

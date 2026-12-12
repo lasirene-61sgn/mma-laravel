@@ -123,6 +123,7 @@ Route::prefix('customer')->group(function () {
         Route::get('/event-programmes/{id}', [CustomerApiController::class, 'showEventProgramme']);
         Route::post('/event-programmes/{id}/register', [CustomerApiController::class, 'registerEventProgramme']);
         Route::post('/event-programmes/{id}/respond', [CustomerApiController::class, 'registerEventProgramme']);
+        Route::post('/event-programmes/{id}/payment', [CustomerApiController::class, 'updateEventProgrammePayment']);
         Route::post('/event-programmes/{id}/cancel', [CustomerApiController::class, 'cancelEventProgramme']);
 
         // News
@@ -175,6 +176,10 @@ Route::prefix('customer')->group(function () {
         // Birthdays and Anniversaries
         Route::get('/today-birthdays', [CustomerApiController::class, 'todayBirthdays']);
         Route::get('/today-anniversaries', [CustomerApiController::class, 'todayAnniversaries']);
+        Route::get('/greeting-templates', [CustomerApiController::class, 'greetingTemplates']);
+        Route::get('/greeting-templates/{memberId}', [CustomerApiController::class, 'greetingTemplatesForMember'])->whereNumber('memberId');
+        Route::post('/greeting-templates/{memberId}', [CustomerApiController::class, 'sendGreetingWishForMember'])->whereNumber('memberId');
+        Route::post('/greeting-wishes/send', [CustomerApiController::class, 'sendGreetingWish']);
 
         // Notifications
         Route::get('/all-notifications', [CustomerApiController::class, 'getAllNotifications']);

@@ -27,6 +27,11 @@ class EventProgrammeController extends Controller
         return $this->customerController->registerEventProgramme($request, $id);
     }
 
+    public function updatePayment(Request $request, int $id)
+    {
+        return $this->customerController->updateEventProgrammePayment($request, $id);
+    }
+
     public function cancel(Request $request, int $id)
     {
         return $this->customerController->cancelEventProgramme($request, $id);
